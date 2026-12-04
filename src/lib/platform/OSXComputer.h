@@ -142,6 +142,8 @@ private:
 
   // map mac scroll wheel value to a deskflow scroll wheel value
   int32_t mapScrollWheelToDeskflow(int32_t) const;
+  // fork: trackpad (continuous) scrolls are sent as smooth sub-notch deltas
+  void onScrollWheel(CGEventRef event);
 
   // get the current scroll wheel speed
   double getScrollSpeed() const;
@@ -312,6 +314,10 @@ private:
 
   // fork: trackpad swipe source (primary only, Settings::Server::EnableGestures)
   std::unique_ptr<OSXMultitouch> m_multitouch;
+
+  // fork: fractions of a wheel unit carried between trackpad scroll events (event tap thread only)
+  double m_scrollRestX = 0.0;
+  double m_scrollRestY = 0.0;
   CFRunLoopRef m_eventTapRunLoop = nullptr;
 
   // for double click coalescing.

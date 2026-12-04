@@ -1309,6 +1309,36 @@ int32_t OSXComputer::mapScrollWheelToDeskflow(int32_t x) const
   return static_cast<int32_t>(120.0 * d);
 }
 
+void OSXComputer::onScrollWheel(CGEventRef event)
+{
+  // A mouse wheel reports whole lines: keep upstream's one notch (120) per line.
+  if (CGEventGetIntegerValueField(event, kCGScrollWheelEventIsContinuous) == 0) {
+    m_scrollRestX = 0.0;
+    m_scrollRestY = 0.0;
+    onMouseWheel(
+        mapScrollWheelToDeskflow(static_cast<int32_t>(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2))),
+        mapScrollWheelToDeskflow(static_cast<int32_t>(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1)))
+    );
+    return;
+  }
+
+  // A trackpad (and its momentum phase) reports a smooth distance in points, but its line
+  // delta is a coarse 0/1/2..., which became whole notches on the client: jumpy, not linear.
+  // Send the point distance instead, as sub-notch wheel units (Windows: 120 = one notch,
+  // about 100 px in most apps, so ~1.2 units per point keeps content moving about 1:1).
+  // Fractions are carried to the next event so slow scrolls are not rounded away.
+  static const double kUnitsPerPoint = 1.2;
+  m_scrollRestX += kUnitsPerPoint * CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis2);
+  m_scrollRestY += kUnitsPerPoint * CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis1);
+  const auto x = static_cast<int32_t>(m_scrollRestX); // truncates toward zero, keeps the sign
+  const auto y = static_cast<int32_t>(m_scrollRestY);
+  m_scrollRestX -= x;
+  m_scrollRestY -= y;
+  if (x != 0 || y != 0) {
+    onMouseWheel(x, y);
+  }
+}
+
 double OSXComputer::getScrollSpeed() const
 {
   double scaling = 0.0;
@@ -1740,10 +1770,7 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
     computer->onMouseMove(event);
     break;
   case kCGEventScrollWheel:
-    computer->onMouseWheel(
-        computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2)),
-        computer->mapScrollWheelToDeskflow(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1))
-    );
+    computer->onScrollWheel(event);
     break;
   case kCGEventKeyDown:
   case kCGEventKeyUp:
