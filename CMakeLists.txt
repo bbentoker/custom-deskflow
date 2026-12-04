@@ -105,6 +105,21 @@ set(CMAKE_PROJECT_COPYRIGHT "(C) 2024-2026 ${CMAKE_PROJECT_VENDOR}")
 set(CMAKE_PROJECT_CONTACT "${CMAKE_PROJECT_PROPER_NAME} <maintainers@deskflow.org>")
 set(CMAKE_PROJECT_REV_FQDN "org.deskflow.deskflow")
 
+# Fork: a separate app identity so a dev build can run next to an installed Deskflow.
+# Changes the app name (config dir, settings, window titles), the bundle id (separate
+# macOS privacy grants) and the IPC / single-instance names. Binary and target names stay.
+option(DESKFLOW_DEV_IDENTITY "Build with a separate app identity (Custom Deskflow)" OFF)
+if(DESKFLOW_DEV_IDENTITY)
+  set(DESKFLOW_APP_NAME "Custom ${CMAKE_PROJECT_PROPER_NAME}")
+  set(DESKFLOW_INSTANCE_ID "custom-${CMAKE_PROJECT_NAME}")
+  set(DESKFLOW_BUNDLE_ID "org.deskflow.custom-deskflow")
+  message(STATUS "Dev identity: ${DESKFLOW_APP_NAME} (${DESKFLOW_BUNDLE_ID})")
+else()
+  set(DESKFLOW_APP_NAME "${CMAKE_PROJECT_PROPER_NAME}")
+  set(DESKFLOW_INSTANCE_ID "${CMAKE_PROJECT_NAME}")
+  set(DESKFLOW_BUNDLE_ID "${CMAKE_PROJECT_REV_FQDN}")
+endif()
+
 #Unset the vars used in the project call
 unset(DESKFLOW_VERSION_MAJOR)
 unset(DESKFLOW_VERSION_MINOR)

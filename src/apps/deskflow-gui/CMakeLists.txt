@@ -17,10 +17,11 @@ if(WIN32)
   set(platform_extra deskflow.rc)
 elseif(BUILD_OSX_BUNDLE)
   #setup our bundle plist file
-  set(BUNDLE_EXECUTABLE_NAME "${target}")
-  set(BUNDLE_BUNDLE_NAME "${target}")
-  set(BUNDLE_DISPLAY_NAME "${target}")
-  set(BUNDLE_GUI_IDENTIFIER "${CMAKE_PROJECT_REV_FQDN}")
+  # The bundle folder and executable carry the app name, e.g. "Custom Deskflow.app" with DESKFLOW_DEV_IDENTITY
+  set(BUNDLE_EXECUTABLE_NAME "${DESKFLOW_APP_NAME}")
+  set(BUNDLE_BUNDLE_NAME "${DESKFLOW_APP_NAME}")
+  set(BUNDLE_DISPLAY_NAME "${DESKFLOW_APP_NAME}")
+  set(BUNDLE_GUI_IDENTIFIER "${DESKFLOW_BUNDLE_ID}")
   set(BUNDLE_ICON_FILE ${target}.icns)
   set(BUNDLE_INFO_STRING "${CMAKE_PROJECT_DESCRIPTION}")
   set(BUNDLE_COPYRIGHT "${CMAKE_PROJECT_COPYRIGHT}")
@@ -58,6 +59,9 @@ install(
 
 if(WIN32)
   set_target_properties(${target} PROPERTIES LINK_FLAGS "/NODEFAULTLIB:LIBCMT")
+  if(DESKFLOW_DEV_IDENTITY)
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME "${DESKFLOW_INSTANCE_ID}")
+  endif()
 
   install(RUNTIME_DEPENDENCY_SET guiDeps
     ${WIN32_RUNTIME_DEPENDENCY_SET_ARGS}
@@ -95,6 +99,7 @@ elseif(APPLE)
     set_target_properties(${target} PROPERTIES
       INSTALL_RPATH "@loader_path/../Libraries;@loader_path/../Frameworks"
       MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/deskflow.plist"
+      OUTPUT_NAME "${DESKFLOW_APP_NAME}"
       XCODE_ATTRIBUTE_ENABLE_HARDENED_RUNTIME YES
     )
     if (APPLE_CODESIGN_DEV)
