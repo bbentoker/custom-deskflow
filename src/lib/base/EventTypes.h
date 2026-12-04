@@ -184,6 +184,9 @@ enum class EventTypes : uint32_t
   /// This event is sent when mouse wheel is rotated. Event data is a pointer to WheelInfo.
   PrimaryComputerWheel,
 
+  /// Fork: sent when a trackpad swipe gesture is recognised. Event data is a pointer to GestureInfo.
+  PrimaryComputerGesture,
+
   /// This event is sent when screensaver is activated.
   PrimaryScreenSaverActivated,
 

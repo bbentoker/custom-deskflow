@@ -315,6 +315,7 @@ private:
   void handleMotionPrimaryEvent(const Event &event);
   void handleMotionSecondaryEvent(const Event &event);
   void handleWheelEvent(const Event &event);
+  void handleGestureEvent(const Event &event); // fork: trackpad swipes
   void handleSwitchWaitTimeout();
   void handleClientDisconnected(BaseClientProxy *client);
   void handleClientCloseTimeout(BaseClientProxy *client);
@@ -461,6 +462,9 @@ private:
   // flag whether or not we have broadcasting enabled and the computers to
   // which we should send broadcasted keys.
   bool m_keyboardBroadcasting = false;
+  // fork: a swipe up opened Task View on the active client and no click or key
+  // press happened since, so a swipe down may close it with Escape
+  bool m_gestureTaskViewOpen = false;
 
   // computer locking (former scroll lock)
   bool m_lockedToComputer = false;

@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "deskflow/GestureRecognizer.h"
 #include "deskflow/KeyTypes.h"
 #include "deskflow/MouseTypes.h"
 
@@ -56,6 +57,15 @@ public:
   public:
     int32_t m_xDelta;
     int32_t m_yDelta;
+  };
+  //! Gesture event data (fork: trackpad swipes)
+  class GestureInfo
+  {
+  public:
+    static GestureInfo *alloc(deskflow::GestureDirection direction);
+
+  public:
+    deskflow::GestureDirection m_direction;
   };
   //! Hot key event data
   class HotKeyInfo

@@ -12,6 +12,8 @@
 #include "platform/OSXClipboard.h"
 #include "platform/OSXPowerManager.h"
 
+class OSXMultitouch;
+
 #include <Carbon/Carbon.h>
 #include <IOKit/IOMessage.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
@@ -303,6 +305,9 @@ private:
   CFMachPortRef m_eventTapPort;
   CFRunLoopSourceRef m_eventTapRLSR;
   std::thread m_eventTapThread;
+
+  // fork: trackpad swipe source (primary only, Settings::Server::EnableGestures)
+  std::unique_ptr<OSXMultitouch> m_multitouch;
   CFRunLoopRef m_eventTapRunLoop = nullptr;
 
   // for double click coalescing.

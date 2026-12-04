@@ -59,6 +59,17 @@ IPrimaryComputer::WheelInfo *IPrimaryComputer::WheelInfo::alloc(int32_t xDelta, 
 }
 
 //
+// IPrimaryComputer::GestureInfo
+//
+
+IPrimaryComputer::GestureInfo *IPrimaryComputer::GestureInfo::alloc(deskflow::GestureDirection direction)
+{
+  auto *info = (GestureInfo *)malloc(sizeof(GestureInfo));
+  info->m_direction = direction;
+  return info;
+}
+
+//
 // IPrimaryComputer::HotKeyInfo
 //
 

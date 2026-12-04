@@ -22,6 +22,14 @@ create_test(
 )
 
 create_test(
+  NAME GestureRecognizerTests
+  DEPENDS app
+  LIBS arch base ${extra_libs}
+  SOURCE GestureRecognizerTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
+)
+
+create_test(
   NAME IKeyStateTests
   DEPENDS app
   LIBS arch base ${extra_libs}

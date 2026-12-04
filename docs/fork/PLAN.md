@@ -1,6 +1,6 @@
 # custom-deskflow — implementation plan
 
-Status: DRAFT, waiting for the owner's OK (2026-12-04). Nothing here is built yet.
+Status (2026-12-04): Phase 0 done; Phase 1 working on hardware (see Phase 1 "Result"). Phases 2–4 not started.
 Setup: macOS laptop = Deskflow **server**, Windows PC = Deskflow **client**. Both will run this fork.
 
 ## Goals
@@ -39,7 +39,7 @@ Problem: the installed Deskflow 1.26.0 uses the same app name, bundle id (`org.d
 
 Design (decided): MultitouchSupport via `dlopen` (fail closed); `Server::m_active` is the authority; native Spaces swipe is already suppressed by stock Deskflow while a client is active (FEASIBILITY C, verified 2026-12-04).
 
-1. **Recogniser** — new pure-C++ file, no OS deps, e.g. `src/lib/deskflow/GestureRecognizer.{h,cpp}`. Input: frames `{timestamp, fingers[{x,y,state}]}`. Output: `SwipeLeft/Right/Up/Down` once per gesture. Rules: exactly 3 fingers, centroid travel > threshold (start ~0.15 of pad width), dominant axis ratio > 2, fire once then wait until fingers < 3 (no repeat).
+1. **Recogniser** — new pure-C++ file, no OS deps, e.g. `src/lib/deskflow/GestureRecognizer.{h,cpp}`. Input: frames `{timestamp, fingers[{x,y,state}]}`. Output: `SwipeLeft/Right/Up/Down` once per gesture. Rules (as built: 3 or 4 fingers, see Result): centroid travel > threshold (start ~0.15 of pad width), dominant axis ratio > 2, fire once then wait until fingers < 3 (no repeat).
 2. **Unit tests** — Qt Test `src/unittests/deskflow/GestureRecognizerTests.{h,cpp}`, registered with `create_test(...)`; synthetic frames for each direction, 2-finger and 4-finger ignored, diagonal ignored, one fire per gesture.
 3. **Touch source** — `src/lib/platform/OSXMultitouch.{h,mm}`: port of `tools/gesture-probe/mt_probe.mm` (dlopen, symbol check, per-frame sanity check, start/stop). Callback thread feeds the recogniser; on a swipe it posts `EventTypes::PrimaryComputerGesture` (new entry next to `PrimaryComputerWheel`, `src/lib/base/EventTypes.h`) via `OSXComputer::sendEvent` (non-immediate; queue is mutex-safe, `EventQueue.cpp:192-213`).
    - Started in `OSXComputer::enable()` inside `if (m_isPrimary)` after the tap setup (`OSXComputer.mm:691-735`); stopped in `disable()` before tap teardown.
@@ -49,6 +49,13 @@ Design (decided): MultitouchSupport via `dlopen` (fail closed); `Server::m_activ
    - Stale-gesture guard: own activation generation counter bumped on `ServerComputerSwitched` and in `forceLeaveClient` (which does not bump `m_seqNum`, `Server.cpp:2027`); gestures carry the generation they started in.
 5. **Setting** — `Server::EnableGestures` (`server/enableGestures`) in `Settings.h` struct `Server`, the valid-keys list, and `m_defaultFalseValues`; read with `Settings::value(...)` in `OSXComputer::enable()`. No GUI in v1.
 - Done when: unit tests pass; on hardware, swipe left/right on the Mac with the cursor on Windows switches Windows virtual desktops, nothing happens on the Mac, and swipes with the cursor on the Mac still switch Mac Spaces.
+- Result (2026-12-04, hardware): swipes left/right/up with the cursor on Windows send Win+Ctrl+Right/Left and Win+Tab; Windows switched desktops and opened Task View. Unit tests 30/31 (only the known `OSXKeyStateTests::fakePollShift` failure).
+  - Mapping follows macOS feel: fingers left → desktop on the right (`Win+Ctrl+Right`).
+  - 3 or 4 fingers both work (the owner uses 4-finger swipes on the Mac; Windows only knows 3 on its own pads). 5+ ignored. The start point resets when the finger count changes.
+  - Swipe down → Escape, only while a swipe up opened Task View and no click or key press happened since (`Server::m_gestureTaskViewOpen`). Verified on hardware 2026-12-04.
+  - MultitouchSupport delivers frames through the CFRunLoop of the thread that starts the devices; the core's main thread has no run loop, so `OSXMultitouch` runs its own run-loop thread (first hardware run got no frames without it).
+  - Not done from the plan: the stale-gesture generation counter (a swipe is handled within ms, and the cursor cannot move while 3 fingers are down). Default is ON (`server/enableGestures`), since there is no GUI yet.
+  - Not yet verified: swipes with the cursor on the Mac still switch Mac Spaces; behaviour after sleep/wake; a Magic Trackpad connected after start (devices are listed once at start).
 - Out of scope v1: per-client enable (protocol has no client-OS field; `kMsgHelloBack`/`DINF` carry none), custom mappings, 4-finger gestures.
 
 ## Phase 2 — Clipboard text + images

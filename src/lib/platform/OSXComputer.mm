@@ -30,6 +30,7 @@
 #include "platform/OSXEventQueueBuffer.h"
 #include "platform/OSXKeyState.h"
 #include "platform/OSXMediaKeySupport.h"
+#include "platform/OSXMultitouch.h"
 #include "platform/OSXPasteboardPeeker.h"
 #include "platform/OSXScreenSaver.h"
 
@@ -744,6 +745,16 @@ void OSXComputer::enable()
   } else {
     LOG_ERR("failed to create quartz event tap");
   }
+
+  // fork: trackpad swipes become gesture events; the server decides what they do
+  if (m_isPrimary && Settings::value(Settings::Server::EnableGestures).toBool()) {
+    m_multitouch = std::make_unique<OSXMultitouch>();
+    if (!m_multitouch->start([this](deskflow::GestureDirection direction) {
+          sendEvent(EventTypes::PrimaryComputerGesture, GestureInfo::alloc(direction));
+        })) {
+      m_multitouch.reset();
+    }
+  }
 }
 
 void OSXComputer::disable()
@@ -751,6 +762,11 @@ void OSXComputer::disable()
   showCursor();
 
   // FIXME -- stop watching jump zones, stop capturing input
+
+  if (m_multitouch) {
+    m_multitouch->stop();
+    m_multitouch.reset();
+  }
 
   if (m_eventTapRunLoop) {
     CFRunLoopStop(m_eventTapRunLoop);

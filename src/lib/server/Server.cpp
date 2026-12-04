@@ -90,6 +90,9 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
   m_events->addHandler(EventTypes::PrimaryComputerWheel, m_primaryClient->getEventTarget(), [this](const auto &e) {
     handleWheelEvent(e);
   });
+  m_events->addHandler(EventTypes::PrimaryComputerGesture, m_primaryClient->getEventTarget(), [this](const auto &e) {
+    handleGestureEvent(e);
+  });
   m_events->addHandler(
       EventTypes::PrimaryScreenSaverActivated, m_primaryClient->getEventTarget(),
       [this](const auto &) { onScreensaver(true); }
@@ -162,6 +165,7 @@ Server::~Server()
   m_events->removeHandler(PrimaryComputerMotionOnPrimary, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerMotionOnSecondary, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerWheel, m_primaryClient->getEventTarget());
+  m_events->removeHandler(PrimaryComputerGesture, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryScreenSaverActivated, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryScreenSaverDeactivated, m_primaryClient->getEventTarget());
   m_events->removeHandler(PrimaryComputerFakeInputBegin, m_inputFilter);
@@ -1273,6 +1277,82 @@ void Server::handleWheelEvent(const Event &event)
   onMouseWheel(info->m_xDelta, info->m_yDelta);
 }
 
+void Server::handleGestureEvent(const Event &event)
+{
+  const auto *info = static_cast<IPlatformComputer::GestureInfo *>(event.getData());
+  const auto direction = info->m_direction;
+
+  // On the primary computer the OS handles its own swipes (e.g. macOS Spaces).
+  if (m_active == nullptr || m_active == m_primaryClient) {
+    LOG_DEBUG("gesture: swipe %s on primary, ignored", deskflow::gestureDirectionName(direction));
+    return;
+  }
+
+  // Same feel as macOS: swiping left reveals the desktop on the right, up opens
+  // the overview, down closes it. Windows: Win+Ctrl+Left/Right switches virtual
+  // desktop, Win+Tab opens Task View, Escape closes it. Down sends Escape only
+  // while Task View is known to be open, so it never reaches an ordinary window.
+  KeyID key = kKeyNone;
+  KeyModifierMask modifiers = 0;
+  switch (direction) {
+    using enum deskflow::GestureDirection;
+  case Left:
+    key = kKeyRight;
+    modifiers = KeyModifierSuper | KeyModifierControl;
+    break;
+  case Right:
+    key = kKeyLeft;
+    modifiers = KeyModifierSuper | KeyModifierControl;
+    break;
+  case Up:
+    key = kKeyTab;
+    modifiers = KeyModifierSuper;
+    break;
+  case Down:
+    if (!m_gestureTaskViewOpen) {
+      LOG_DEBUG("gesture: swipe down, task view not open, ignored");
+      return;
+    }
+    key = kKeyEscape;
+    break;
+  case None:
+    return;
+  }
+  m_gestureTaskViewOpen = (direction == deskflow::GestureDirection::Up);
+
+  LOG_INFO(
+      "gesture: swipe %s -> key 0x%04x mods 0x%04x on \"%s\"", deskflow::gestureDirectionName(direction), key, modifiers,
+      getName(m_active).c_str()
+  );
+
+  // Press the modifiers like a user would, then the key, then release in reverse.
+  // Server key buttons above every real macOS key code (max 0x80) keep these
+  // presses apart from keys the user is holding.
+  static const KeyButton kControlButton = 0x1F0;
+  static const KeyButton kSuperButton = 0x1F1;
+  static const KeyButton kKeyButton = 0x1F2;
+  static const std::string kNoLanguage;
+
+  KeyModifierMask mask = 0;
+  if (modifiers & KeyModifierControl) {
+    mask |= KeyModifierControl;
+    m_active->keyDown(kKeyControl_L, mask, kControlButton, kNoLanguage);
+  }
+  if (modifiers & KeyModifierSuper) {
+    mask |= KeyModifierSuper;
+    m_active->keyDown(kKeySuper_L, mask, kSuperButton, kNoLanguage);
+  }
+  m_active->keyDown(key, mask, kKeyButton, kNoLanguage);
+  m_active->keyUp(key, mask, kKeyButton);
+  if (modifiers & KeyModifierSuper) {
+    m_active->keyUp(kKeySuper_L, mask, kSuperButton);
+    mask &= ~KeyModifierSuper;
+  }
+  if (modifiers & KeyModifierControl) {
+    m_active->keyUp(kKeyControl_L, mask, kControlButton);
+  }
+}
+
 void Server::handleSwitchWaitTimeout()
 {
   // ignore if mouse is locked to computer
@@ -1536,6 +1616,7 @@ void Server::onKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const s
 {
   LOG_VERBOSE("onKeyDown id=%d mask=0x%04x button=0x%04x lang=%s", id, mask, button, lang.c_str());
   assert(m_active != nullptr);
+  m_gestureTaskViewOpen = false;
 
   // relay
   if (!m_keyboardBroadcasting && IKeyState::KeyInfo::isDefault(computers)) {
@@ -1594,6 +1675,7 @@ void Server::onMouseDown(ButtonID id)
 {
   LOG_VERBOSE("onMouseDown id=%d", id);
   assert(m_active != nullptr);
+  m_gestureTaskViewOpen = false;
 
   // relay
   m_active->mouseDown(id);
