@@ -43,9 +43,15 @@ Rules:
   again, so the centroid jump of a landing finger never counts as travel.
 - A swipe fires when the centroid has moved at least \c minTravel along one
   axis and that axis dominates the other by \c axisRatio.
-- A gesture fires at most once. After it fires (or after more than
-  \c maxFingers touches were seen) nothing fires until the touch count drops
-  below \c minFingers.
+- A quick flick that lifts before \c minTravel still fires on the lift if it
+  moved at least \c flickTravel (same axis rule).
+- After a swipe fires, the fingers may stay down and reverse: moving
+  \c minTravel back from the turning point fires the opposite direction
+  (right then left, up then down), like going back on macOS. Moving further
+  the same way, or along the other axis, never fires again in that touch.
+  A touch count change after firing ends the gesture (the hand is lifting).
+- After more than \c maxFingers touches were seen nothing fires until the
+  touch count drops below \c minFingers.
 */
 class GestureRecognizer
 {
@@ -53,8 +59,9 @@ public:
   struct Params
   {
     std::size_t minFingers = 3;
-    std::size_t maxFingers = 4;
-    float minTravel = 0.15f;
+    std::size_t maxFingers = 5; // a brushing thumb briefly adds a 5th touch to a 4-finger swipe
+    float minTravel = 0.10f;
+    float flickTravel = 0.05f; //!< smaller travel that still counts when the fingers lift
     float axisRatio = 2.0f;
   };
 
@@ -69,11 +76,14 @@ public:
   void reset();
 
 private:
+  GestureDirection classify(float dx, float dy, float minTravel) const;
+
   enum class State
   {
     Idle,     //!< waiting for minFingers..maxFingers touches
-    Tracking, //!< in range, measuring travel
-    Done      //!< fired or cancelled; waiting for touches < minFingers
+    Tracking, //!< in range, measuring travel from the start point
+    Fired,    //!< fired m_fired; only the opposite direction may fire next
+    Done      //!< cancelled or ended; waiting for touches < minFingers
   };
 
   Params m_params;
@@ -81,6 +91,9 @@ private:
   float m_startX = 0.0f;
   float m_startY = 0.0f;
   std::size_t m_startCount = 0;
+  GestureDirection m_fired = GestureDirection::None;
+  float m_lastX = 0.0f; //!< centroid of the last frame in range
+  float m_lastY = 0.0f;
 };
 
 } // namespace deskflow

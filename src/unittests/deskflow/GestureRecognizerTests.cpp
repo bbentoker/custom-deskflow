@@ -85,15 +85,56 @@ void GestureRecognizerTests::swipeDirections()
   QCOMPARE(fired.front(), expected);
 }
 
-void GestureRecognizerTests::firesOncePerGesture()
+void GestureRecognizerTests::firesOncePerDirection()
 {
   GestureRecognizer r;
-  // a long swipe that travels far past the threshold, then comes back
-  auto fired = swipe(r, 3, 0.9f, 0.5f, 0.1f, 0.5f);
-  const auto back = swipe(r, 3, 0.1f, 0.5f, 0.9f, 0.5f);
-  fired.insert(fired.end(), back.begin(), back.end());
+  // a long swipe that travels far past the threshold fires once
+  const auto fired = swipe(r, 3, 0.95f, 0.5f, 0.05f, 0.5f, 40);
   QCOMPARE(fired.size(), std::size_t{1});
   QCOMPARE(fired.front(), GestureDirection::Left);
+}
+
+void GestureRecognizerTests::reverseWithoutLiftFiresOpposite()
+{
+  GestureRecognizer r;
+  // right, then back left without lifting, then right again
+  auto fired = swipe(r, 3, 0.3f, 0.5f, 0.7f, 0.5f);
+  const auto back = swipe(r, 3, 0.7f, 0.5f, 0.3f, 0.5f);
+  const auto again = swipe(r, 3, 0.3f, 0.5f, 0.7f, 0.5f);
+  fired.insert(fired.end(), back.begin(), back.end());
+  fired.insert(fired.end(), again.begin(), again.end());
+  const std::vector<GestureDirection> expected = {
+      GestureDirection::Right, GestureDirection::Left, GestureDirection::Right
+  };
+  QCOMPARE(fired, expected);
+
+  // up then down (open and close Task View) in one touch
+  lift(r);
+  auto updown = swipe(r, 4, 0.5f, 0.3f, 0.5f, 0.7f);
+  const auto down = swipe(r, 4, 0.5f, 0.7f, 0.5f, 0.3f);
+  updown.insert(updown.end(), down.begin(), down.end());
+  const std::vector<GestureDirection> expectedUpDown = {GestureDirection::Up, GestureDirection::Down};
+  QCOMPARE(updown, expectedUpDown);
+}
+
+void GestureRecognizerTests::reverseNeedsTravelFromTurningPoint()
+{
+  GestureRecognizer r;
+  // fires right at ~0.4, keeps going to 0.9 (turning point), comes back to 0.85: too little
+  QCOMPARE(swipe(r, 3, 0.3f, 0.5f, 0.9f, 0.5f).size(), std::size_t{1});
+  QVERIFY(swipe(r, 3, 0.9f, 0.5f, 0.85f, 0.5f).empty());
+  // back past 0.9 - minTravel fires left
+  const auto fired = swipe(r, 3, 0.85f, 0.5f, 0.75f, 0.5f);
+  QCOMPARE(fired.size(), std::size_t{1});
+  QCOMPARE(fired.front(), GestureDirection::Left);
+}
+
+void GestureRecognizerTests::otherAxisAfterFireDoesNotFire()
+{
+  GestureRecognizer r;
+  QCOMPARE(swipe(r, 3, 0.3f, 0.5f, 0.7f, 0.5f).size(), std::size_t{1});
+  QVERIFY(swipe(r, 3, 0.7f, 0.5f, 0.7f, 0.95f).empty());
+  QVERIFY(swipe(r, 3, 0.7f, 0.95f, 0.7f, 0.05f).empty());
 }
 
 void GestureRecognizerTests::firesAgainAfterLift()
@@ -110,7 +151,7 @@ void GestureRecognizerTests::firesAgainAfterLift()
 void GestureRecognizerTests::smallMoveDoesNotFire()
 {
   GestureRecognizer r;
-  QVERIFY(swipe(r, 3, 0.5f, 0.5f, 0.6f, 0.5f).empty());
+  QVERIFY(swipe(r, 3, 0.5f, 0.5f, 0.53f, 0.5f).empty());
   lift(r);
 }
 
@@ -160,13 +201,41 @@ void GestureRecognizerTests::fingerLandingDoesNotFire()
   QCOMPARE(feed(r, touches), GestureDirection::None);
 }
 
-void GestureRecognizerTests::fiveFingersIgnored()
+void GestureRecognizerTests::sixFingersIgnored()
 {
   GestureRecognizer r;
-  QVERIFY(swipe(r, 5, 0.8f, 0.5f, 0.2f, 0.5f).empty());
-  // lifting through 4 and 3 fingers does not fire
-  QVERIFY(swipe(r, 4, 0.2f, 0.5f, 0.8f, 0.5f).empty());
+  QVERIFY(swipe(r, 6, 0.8f, 0.5f, 0.2f, 0.5f).empty());
+  // lifting through 5, 4 and 3 fingers does not fire
+  QVERIFY(swipe(r, 5, 0.2f, 0.5f, 0.8f, 0.5f).empty());
   QVERIFY(swipe(r, 3, 0.8f, 0.5f, 0.2f, 0.5f).empty());
+}
+
+void GestureRecognizerTests::brushingFifthTouchDoesNotCancel()
+{
+  GestureRecognizer r;
+  // 4 fingers start, a thumb brushes (5 touches) for a frame, then 4 fingers swipe
+  QCOMPARE(feed(r, hand(4, 0.7f, 0.5f)), GestureDirection::None);
+  QCOMPARE(feed(r, hand(5, 0.7f, 0.5f)), GestureDirection::None);
+  const auto fired = swipe(r, 4, 0.7f, 0.5f, 0.3f, 0.5f);
+  QCOMPARE(fired.size(), std::size_t{1});
+  QCOMPARE(fired.front(), GestureDirection::Left);
+}
+
+void GestureRecognizerTests::flickFiresOnLift()
+{
+  GestureRecognizer r;
+  // moves 0.07 (below minTravel 0.10) and lifts: fires on the lift frame
+  QVERIFY(swipe(r, 4, 0.5f, 0.5f, 0.57f, 0.5f, 3).empty());
+  QCOMPARE(r.addFrame(nullptr, 0), GestureDirection::Right);
+  // lifting again fires nothing
+  QCOMPARE(r.addFrame(nullptr, 0), GestureDirection::None);
+}
+
+void GestureRecognizerTests::tinyFlickDoesNotFire()
+{
+  GestureRecognizer r;
+  QVERIFY(swipe(r, 3, 0.5f, 0.5f, 0.53f, 0.5f, 3).empty());
+  QCOMPARE(r.addFrame(nullptr, 0), GestureDirection::None);
 }
 
 void GestureRecognizerTests::nullTouchesIgnored()

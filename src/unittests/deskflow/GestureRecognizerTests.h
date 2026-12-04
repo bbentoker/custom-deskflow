@@ -12,7 +12,10 @@ class GestureRecognizerTests : public QObject
 private Q_SLOTS:
   void swipeDirections_data();
   void swipeDirections();
-  void firesOncePerGesture();
+  void firesOncePerDirection();
+  void reverseWithoutLiftFiresOpposite();
+  void reverseNeedsTravelFromTurningPoint();
+  void otherAxisAfterFireDoesNotFire();
   void firesAgainAfterLift();
   void smallMoveDoesNotFire();
   void diagonalDoesNotFire();
@@ -20,6 +23,9 @@ private Q_SLOTS:
   void fourFingersFire();
   void fourFingerLiftThroughThreeFiresOnce();
   void fingerLandingDoesNotFire();
-  void fiveFingersIgnored();
+  void sixFingersIgnored();
+  void brushingFifthTouchDoesNotCancel();
+  void flickFiresOnLift();
+  void tinyFlickDoesNotFire();
   void nullTouchesIgnored();
 };

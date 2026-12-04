@@ -73,5 +73,8 @@ tools/windows/update-pc.sh
 - The app is started through the scheduled task **Custom Deskflow** (interactive logon, no trigger, no time limit), because an SSH session has no desktop. `update.ps1` creates it on the first run. The user must be logged on to the PC.
 - Over SSH `USERDOMAIN` is `WORKGROUP`; the task user comes from `WindowsIdentity.GetCurrent()` (`<PC>\<user>`).
 - Verified: the app restarts, its core starts, and the client reconnects to the Mac server without any click on the PC.
-- The dev build runs without the Windows service: on first start the GUI shows "Background service offline"; **Disable** sets process mode to Desktop (stored in Custom Deskflow's own settings).
+- Service (2026-12-04): `tools/windows/install-service.ps1` (admin, once) installs the **Custom Deskflow** Windows service (`deskflow-daemon.exe` from `build\bin`, LocalSystem, auto start, restart on failure) and sets the GUI to service mode (`core/processMode=0`). `update.ps1` stops the service before building and starts it after. Stock Deskflow's own service "Deskflow" (stopped) is untouched.
+  - Why: without it the core runs non-elevated, and Windows (UIPI) blocks its injected mouse input over elevated windows. Symptom (the owner, 2026-12-04): after a desktop-switch swipe the Windows cursor froze until the core restarted; elevated windows open on the PC: Task Manager, Windows Terminal, RustDesk.
+  - Before the service, the first GUI start showed "Background service offline"; **Disable** set desktop mode.
+- Logs: core `%LOCALAPPDATA%\Custom Deskflow\core.log` (Debug, set in `%APPDATA%\Custom Deskflow\Custom Deskflow.conf` `[log]`). The Windows clock was ~0.37 s behind the Mac on 2026-12-04.
 - Unit tests: run `C:\src\deskflow\tools\windows\build.cmd` (the repo copy; `C:\src\build.cmd` is an old copy).
