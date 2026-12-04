@@ -209,6 +209,11 @@ size_t Server::getMaximumClipboardSizeBytes() const
   return m_maximumClipboardSize * 1024;
 }
 
+bool Server::isClipboardOwnedByPrimary(ClipboardID id) const
+{
+  return id < kClipboardEnd && m_clipboards[id].m_clipboardOwner == getName(m_primaryClient);
+}
+
 bool Server::setConfig(const ServerConfig &config)
 {
   // refuse configuration if it doesn't include the primary computer

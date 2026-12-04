@@ -579,6 +579,26 @@ Do you want to connect to the server?
         <translation type="unfinished">Su clave TLS actual es más pequeña que el tamaño mínimo permitido. Se generará una nueva clave de 2048 bits.</translation>
     </message>
     <message>
+        <source>Receiving 1 copied item (%1)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Receiving %1 copied items (%2)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>1 copied item is ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 copied items are ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied files could not be received: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Address missing</source>
         <translation type="unfinished">Dirección faltante</translation>
     </message>

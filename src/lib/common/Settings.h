@@ -63,6 +63,7 @@ public:
     inline static const auto ComputerEnterCommand = QStringLiteral("core/enterCommand");
     inline static const auto EnableExitCommand = QStringLiteral("core/enableExitCommand");
     inline static const auto ComputerExitCommand = QStringLiteral("core/exitCommand");
+    inline static const auto FileTransferLimit = QStringLiteral("core/fileTransferLimit"); // fork: MiB per paste
   };
   struct Daemon
   {
@@ -293,6 +294,7 @@ private:
     , Core::EnableExitCommand
     , Core::ComputerEnterCommand
     , Core::ComputerExitCommand
+    , Core::FileTransferLimit
     , Core::ComputerName
     , Core::Display
     , Core::UseHooks

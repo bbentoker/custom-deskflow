@@ -202,6 +202,9 @@ public:
   void sendConnectedClientsIpc() const;
   size_t getMaximumClipboardSizeBytes() const;
 
+  //! True when the primary computer copied what is on clipboard \p id (fork: only its files are offered)
+  bool isClipboardOwnedByPrimary(ClipboardID id) const;
+
   //@}
 
 private:

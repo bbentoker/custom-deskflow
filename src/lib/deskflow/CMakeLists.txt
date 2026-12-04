@@ -47,6 +47,10 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   DisplayException.cpp
   DisplayException.h
   DisplayInvalidException.h
+  FileList.cpp
+  FileList.h
+  FileTransfer.cpp
+  FileTransfer.h
   GestureRecognizer.cpp
   GestureRecognizer.h
   IApp.h

@@ -546,7 +546,7 @@ void ServerProxy::setClipboard()
     // forward
     Clipboard clipboard;
     clipboard.unmarshall(m_clipboardDataCached, 0);
-    m_client->setClipboard(id, &clipboard);
+    clipboardReceived(id, clipboard);
     m_clipboardDataCached.clear();
     m_clipboardDataCached.shrink_to_fit();
 
@@ -555,6 +555,11 @@ void ServerProxy::setClipboard()
   } else if (r == TransferState::Error) {
     requestDisconnect("invalid clipboard data from server");
   }
+}
+
+void ServerProxy::clipboardReceived(ClipboardID id, const Clipboard &clipboard)
+{
+  m_client->setClipboard(id, &clipboard);
 }
 
 void ServerProxy::grabClipboard()

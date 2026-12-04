@@ -9,6 +9,7 @@
 
 #include "arch/ArchException.h"
 #include "base/Log.h"
+#include "deskflow/FileList.h"
 #include "platform/OSXClipboardBMPConverter.h"
 #include "platform/OSXClipboardHTMLConverter.h"
 #include "platform/OSXClipboardImageConverter.h"
@@ -18,6 +19,34 @@
 #include "platform/OSXClipboardUTF8Converter.h"
 
 #include <algorithm>
+#include <climits>
+#include <filesystem>
+
+namespace {
+
+const auto kFileUrlType = CFSTR("public.file-url");
+
+// finder copies file reference urls (file:///.file/id=...), which only resolve on this mac
+std::string pathFromFileUrl(CFDataRef data)
+{
+  std::string path;
+  CFURLRef url =
+      CFURLCreateWithBytes(kCFAllocatorDefault, CFDataGetBytePtr(data), CFDataGetLength(data), kCFStringEncodingUTF8, nullptr);
+  if (url == nullptr) {
+    return path;
+  }
+  if (CFURLRef filePath = CFURLCreateFilePathURL(kCFAllocatorDefault, url, nullptr); filePath != nullptr) {
+    char buffer[PATH_MAX * 4];
+    if (CFURLGetFileSystemRepresentation(filePath, true, reinterpret_cast<UInt8 *>(buffer), sizeof(buffer))) {
+      path = buffer;
+    }
+    CFRelease(filePath);
+  }
+  CFRelease(url);
+  return path;
+}
+
+} // namespace
 
 //
 // OSXClipboard
@@ -109,6 +138,11 @@ void OSXClipboard::add(Format format, const std::string &data)
   if (m_pboard == nullptr)
     return;
 
+  if (format == IClipboard::Format::FileList) {
+    writeFileList(data);
+    return;
+  }
+
   const auto size = formatSize(data.size());
   LOG_DEBUG("adding to clipboard, format: %d, size: %s", format, size.constData());
   if (format == IClipboard::Format::Text) {
@@ -173,6 +207,9 @@ IClipboard::Time OSXClipboard::getTime() const
 
 bool OSXClipboard::has(Format format) const
 {
+  if (format == Format::FileList) {
+    return m_pboard != nullptr && !readFileList().empty();
+  }
   const auto available = [this](Format candidate) { return findConverter(candidate) != nullptr; };
   return m_pboard != nullptr && sourceToSend(format, available).has_value();
 }
@@ -181,6 +218,10 @@ std::string OSXClipboard::get(Format format) const
 {
   if (m_pboard == nullptr)
     return {};
+
+  if (format == Format::FileList) {
+    return readFileList();
+  }
 
   const auto available = [this](Format candidate) { return findConverter(candidate) != nullptr; };
   const auto source = sourceToSend(format, available);
@@ -253,6 +294,55 @@ std::string OSXClipboard::read(const IOSXClipboardConverter *converter) const
     CFRelease(buffer);
 
   return converter->toIClipboard(result);
+}
+
+std::string OSXClipboard::readFileList() const
+{
+  ItemCount count = 0;
+  if (PasteboardGetItemCount(m_pboard, &count) != noErr) {
+    return {};
+  }
+
+  std::vector<std::string> paths;
+  for (ItemCount index = 1; index <= count; ++index) {
+    PasteboardItemID item = nullptr;
+    CFDataRef data = nullptr;
+    if (PasteboardGetItemIdentifier(m_pboard, static_cast<CFIndex>(index), &item) == noErr &&
+        PasteboardCopyItemFlavorData(m_pboard, item, kFileUrlType, &data) == noErr && data != nullptr) {
+      if (auto path = pathFromFileUrl(data); !path.empty()) {
+        paths.push_back(std::move(path));
+      }
+      CFRelease(data);
+    }
+  }
+  return deskflow::filelist::encode(paths);
+}
+
+void OSXClipboard::writeFileList(const std::string &data)
+{
+  const auto paths = deskflow::filelist::decode(data);
+  uintptr_t itemId = 1;
+  for (const auto &path : paths) {
+    std::error_code ec;
+    const bool isDir = std::filesystem::is_directory(deskflow::filelist::fromUtf8(path), ec);
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(
+        kCFAllocatorDefault, reinterpret_cast<const UInt8 *>(path.data()), static_cast<CFIndex>(path.size()), isDir
+    );
+    if (url == nullptr) {
+      LOG_WARN("cannot put copied file on the clipboard: %s", path.c_str());
+      continue;
+    }
+    if (CFDataRef urlData =
+            CFStringCreateExternalRepresentation(kCFAllocatorDefault, CFURLGetString(url), kCFStringEncodingUTF8, 0);
+        urlData != nullptr) {
+      PasteboardPutItemFlavor(
+          m_pboard, reinterpret_cast<PasteboardItemID>(itemId++), kFileUrlType, urlData, kPasteboardFlavorNoFlags
+      );
+      CFRelease(urlData);
+    }
+    CFRelease(url);
+  }
+  LOG_DEBUG("added %zu copied files to clipboard", paths.size());
 }
 
 void OSXClipboard::clearConverters()

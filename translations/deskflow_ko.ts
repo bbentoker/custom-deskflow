@@ -535,6 +535,26 @@ Do you want to connect to the server?
         <translation>현재 TLS 키 길이가 허용되는 최소 길이보다 짧습니다. 새 2048비트 키를 생성합니다.</translation>
     </message>
     <message>
+        <source>Receiving 1 copied item (%1)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Receiving %1 copied items (%2)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>1 copied item is ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 copied items are ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied files could not be received: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>invalid certificate, generating a new one</source>
         <translation type="unfinished">유효하지 않은 인증서입니다. 새 인증서를 생성하는 중입니다</translation>
     </message>

@@ -45,7 +45,7 @@ static const int16_t kProtocolMajorVersion = 1;
  * @note When incrementing the minor version, the Deskflow application version should also increment
  * @since Protocol version 1.0
  */
-static const int16_t kProtocolMinorVersion = 8;
+static const int16_t kProtocolMinorVersion = 9;
 
 /**
  * @brief Default TCP port for Deskflow connections
@@ -1161,6 +1161,22 @@ extern const char *const kMsgDSecureInputNotification;
  * @since Protocol version 1.8
  */
 extern const char *const kMsgDLanguageSynchronisation;
+
+/**
+ * @brief File copy and paste messages (fork, protocol 1.9)
+ *
+ * Sent both ways by the side that pastes (DFRQ, DFCA) and the side that copied (DFST, DFEN, DFCH, DFDN, DFER).
+ * See FileTransfer for the order and meaning.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDFileRequest;
+extern const char *const kMsgDFileStart;
+extern const char *const kMsgDFileEntry;
+extern const char *const kMsgDFileChunk;
+extern const char *const kMsgDFileDone;
+extern const char *const kMsgDFileError;
+extern const char *const kMsgDFileCancel;
 
 /** @} */ // end of protocol_system group
 

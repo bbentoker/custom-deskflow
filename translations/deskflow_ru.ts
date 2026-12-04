@@ -535,6 +535,26 @@ Do you want to connect to the server?
         <translation>Текущий ключ TLS меньше минимально допустимого размера. Будет создан новый 2048-битный ключ.</translation>
     </message>
     <message>
+        <source>Receiving 1 copied item (%1)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Receiving %1 copied items (%2)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>1 copied item is ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 copied items are ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied files could not be received: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>invalid certificate, generating a new one</source>
         <translation>недействительный сертификат, создание нового</translation>
     </message>

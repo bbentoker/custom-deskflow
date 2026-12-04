@@ -77,18 +77,25 @@ Plan:
 
 ## Phase 3 — File copy/paste
 
-Nothing exists on `master`: drag-and-drop + file transfer were removed upstream in `5365e34f0` ("broken on all platforms"). Old Synergy code in git history is reference only, not revived.
+Nothing exists on `master`: drag-and-drop + file transfer were removed upstream in `5365e34f0` ("broken on all platforms"). Old Synergy code in git history is reference only, not revived. Its message codes `DFTR`/`DDRG` are still parsed and dropped by `ClientProxy1_5`; not reused.
 
-Design:
-- **Protocol:** bump `kProtocolMinorVersion` to 9 (`ProtocolTypes.h:48`), add `ClientProxy1_9` (`ClientProxyUnknown.cpp:145-177`). Fork features turn on only when both sides speak 1.9, so a stock client still works without them.
-- **Separate data connection for file bytes.** File data never goes over the input connection, so a 2 GB copy cannot lag the mouse. The client opens a second TLS connection to the server's port and identifies it with a token from the main connection. (The alternative of pacing file chunks on the input socket is simpler but risks input lag; rejected.)
-- **Clipboard side:** new clipboard format `FileList` = list of `{id, relative path, size, is-dir}`; only metadata travels on copy.
-- **Paste side, v1 (eager on paste-side switch):** when the cursor enters a screen whose clipboard holds a remote `FileList`, files up to a limit (setting, default 2 GB) are fetched over the data connection into a staging folder (`~/Library/Caches/Custom Deskflow/incoming`, `%LOCALAPPDATA%\Custom Deskflow\incoming`), then the local clipboard is set to those files (macOS `NSPasteboard` file URLs; Windows `CF_HDROP`). Paste is then a normal local copy.
-  - v2 (later, optional): lazy virtual files — Windows `CFSTR_FILEDESCRIPTORW`/`CFSTR_FILECONTENTS` delayed rendering, macOS `NSFilePromiseProvider` — so bytes move only on paste. More code, better for huge files.
-- **Readers:** macOS `public.file-url` from `NSPasteboard`; Windows `CF_HDROP`. Folders are sent recursively.
-- **Progress + errors:** status bar entry on the receiving side; partial files deleted on failure; staging folder cleaned on start and after N hours.
-- Safety: only files the user copied are offered; paths are relative and checked (no `..`, no absolute paths) on receive; disk-space check before fetch.
-- Done when: copy file/folder in Finder → paste in Explorer and the reverse, up to the limit; a large copy does not lag the mouse; stock client still works (no files).
+### Design (revised 2026-12-04 after a code map; waiting for the owner's OK)
+
+Change from the first draft: file bytes travel on the **existing connection, paced**, not on a second TLS connection.
+- Why: every socket is served by one `SocketMultiplexer` thread (`net/SocketMultiplexer.cpp`), so a second connection does not isolate input; it would add a token router in `ClientProxyUnknown`, a second fingerprint check/IPC to the GUI per connection (`SecureSocket.cpp:636`), and the shared `static int retry` in `secureAccept/secureConnect` (`SecureSocket.cpp:421,476`).
+- Pacing already exists from the merged upstream branch: `ClipboardSender` writes one 64 KiB chunk per `StreamOutputFlushed`, so input messages wait for at most one chunk (well under 1 ms on the LAN). File chunks use the same rule. Both senders share one flush handler (only one handler per event type and target).
+
+1. **Protocol 1.9.** `kProtocolMinorVersion` 8 → 9; `ClientProxy1_9` (server, `ClientProxyUnknown::initProxy` case 9) and `ServerProxy1_9` (client, `Client::setupComputer` case 9). Older peers keep working without files (they negotiate ≤ 1.8; the server never offers files to them).
+   New messages, both directions: `DFRQ` request files of clipboard seq N; `DFEN` entry header (index, relative path, size, is-dir); `DFCH` file chunk (index, bytes ≤ 64 KiB); `DFDN` transfer done; `DFER` error/cancel (reason).
+2. **Clipboard format `FileList`**, appended before `TotalFormats` (`IClipboard.h`; old peers skip unknown ids). Content: UTF-8 absolute paths of the copied items, one per line. Not `isFile()` (that name already means image/RTF pass-through).
+3. **Readers/writers.** macOS: new Obj-C++ helper with `NSPasteboard` (the existing `OSXClipboard` uses the single-item Carbon API) reads/writes multi-item `public.file-url`. Windows: `CF_HDROP` converter (`DROPFILES`) plus the existing Deskflow ownership marker, so our own write is not sent back.
+4. **Flow (eager, on the paste side).** The copy side publishes only the path list. When the other side receives a remote `FileList` — server: when it is about to set the Mac clipboard on enter; client: when the clipboard arrives — it sends `DFRQ`. The copy side checks the request matches its current clipboard, walks folders, sends entries and paced chunks. The paste side writes into a staging folder (`~/Library/Caches/Custom Deskflow/incoming/<id>`, `%LOCALAPPDATA%\Custom Deskflow\incoming\<id>`), then sets its local clipboard to the staged top-level items. Paste is then a normal local copy.
+   - Until the transfer finishes, pasting gives the previous clipboard. Progress and result go to the log (GUI status bar later).
+5. **Safety.** Only the files currently on the copy side's clipboard are served. Received paths are relative and checked (no `..`, no absolute, no drive letters); size limit `server/fileTransferLimit` (MiB, default 2048) checked against the sum before starting; free-space check; partial files deleted on error; staging folders older than 24 h deleted at start.
+6. **Scope v1:** Mac (server) ↔ one Windows client. Client-to-client copies are refused with a log line. No lazy/virtual files (v2: `CFSTR_FILEDESCRIPTORW`/`NSFilePromiseProvider`).
+7. **Tests:** unit tests for path checks, the transfer state machines (fake stream, as `ServerProxyTests`), and the new proxies' bytes (`ClientProxyTests` pattern). Hardware: Finder → Explorer and back, file, folder, ~1 GB file while moving the mouse, stock client still works.
+
+- Done when: copy file/folder in Finder → paste in Explorer and the reverse, up to the limit; a large copy does not lag the mouse; a stock (1.8) client still works (no files).
 
 ## Phase 4 — Drag across the edge
 

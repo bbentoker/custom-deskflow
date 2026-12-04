@@ -69,14 +69,18 @@ bool ClientProxy1_6::recvClipboard()
     m_clipboardDataCached.shrink_to_fit();
     ipcSendToClient(QStringLiteral("clipboardReceived"), QString::fromStdString(getName()));
 
-    // notify
-    auto *info = new ClipboardInfo;
-    info->m_id = id;
-    info->m_sequenceNumber = seq;
-    m_events->addEvent(Event(EventTypes::ClipboardChanged, getEventTarget(), info));
+    clipboardReceived(id, seq);
   } else if (r == TransferState::Error) {
     return false;
   }
 
   return true;
+}
+
+void ClientProxy1_6::clipboardReceived(ClipboardID id, uint32_t sequence)
+{
+  auto *info = new ClipboardInfo;
+  info->m_id = id;
+  info->m_sequenceNumber = sequence;
+  m_events->addEvent(Event(EventTypes::ClipboardChanged, getEventTarget(), info));
 }

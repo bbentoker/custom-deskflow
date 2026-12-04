@@ -99,6 +99,9 @@ Q_SIGNALS:
   void clipboardReceiving(qint64 bytes, const QString &peer);
   void clipboardReceived(const QString &peer);
   void clipboardOverLimit(qint64 bytes, qint64 limit);
+  void filesReceiving(qint64 items, qint64 bytes);
+  void filesReceived(qint64 items);
+  void filesFailed(const QString &reason);
 
 private Q_SLOTS:
   void onProcessFinished(int exitCode, QProcess::ExitStatus);

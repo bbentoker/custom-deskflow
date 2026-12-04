@@ -68,6 +68,7 @@ public:
     RTF,         //!< RTF document, unchanged
     WebP,        //!< WebP image file, unchanged
     TIFF,        //!< TIFF image file, unchanged
+    FileList,    //!< Absolute paths on the copying computer, UTF-8, one per line (fork: file copy and paste)
     TotalFormats //!< The number of clipboard formats supported
   };
 
@@ -190,7 +191,8 @@ private:
 
   // unchanged images go before the bitmap, so apps that take the first image type offered get the original
   static constexpr Format kCopyOrder[] = {Format::Text, Format::HTML, Format::RTF,  Format::GIF,  Format::SVG,
-                                          Format::PNG,  Format::JPEG, Format::WebP, Format::TIFF, Format::Bitmap};
+                                          Format::PNG,  Format::JPEG, Format::WebP, Format::TIFF, Format::Bitmap,
+                                          Format::FileList};
   static_assert(std::size(kCopyOrder) == static_cast<size_t>(Format::TotalFormats));
 
   static constexpr Format kImageFiles[] = {Format::GIF,  Format::SVG,  Format::PNG,

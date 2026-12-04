@@ -14,6 +14,7 @@
 #include "platform/MSWindowsClipboardFacade.h"
 #include "platform/MSWindowsClipboardHTMLConverter.h"
 #include "platform/MSWindowsClipboardImageConverter.h"
+#include "platform/MSWindowsClipboardFileListConverter.h"
 #include "platform/MSWindowsClipboardRawConverter.h"
 #include "platform/MSWindowsClipboardUTF16Converter.h"
 
@@ -58,6 +59,9 @@ MSWindowsClipboard::MSWindowsClipboard(HWND window)
   m_converters.push_back(new MSWindowsClipboardHTMLConverter);
   m_converters.push_back(new MSWindowsClipboardRawConverter(L"Rich Text Format", IClipboard::Format::RTF));
   m_converters.push_back(new MSWindowsClipboardRawConverter(L"text/rtf", IClipboard::Format::RTF));
+
+  // copied files (fork)
+  m_converters.push_back(new MSWindowsClipboardFileListConverter);
 }
 
 MSWindowsClipboard::~MSWindowsClipboard()
@@ -256,7 +260,8 @@ void MSWindowsClipboard::logUnreadableFormats() const
   const bool readable = std::ranges::any_of(m_converters, [](const IMSWindowsClipboardConverter *converter) {
     return IsClipboardFormatAvailable(converter->getWin32Format()) != 0;
   });
-  if (readable || CountClipboardFormats() == 0) {
+  if (CountClipboardFormats() == 0) {
+    LOG_DEBUG("clipboard has no formats");
     return;
   }
 
@@ -270,7 +275,9 @@ void MSWindowsClipboard::logUnreadableFormats() const
     }
     close();
   }
-  LOG_DEBUG("clipboard has no format we can read, formats: %s", formats.join(", ").constData());
+  LOG_DEBUG(
+      "clipboard formats (%s): %s", readable ? "some readable" : "none readable", formats.join(", ").constData()
+  );
 }
 
 void MSWindowsClipboard::clearConverters()

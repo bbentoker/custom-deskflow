@@ -25,6 +25,15 @@ public:
   bool recvClipboard() override;
   void finishClipboardTransfers() override;
 
+protected:
+  //! A whole clipboard arrived in m_clipboard[id]: tells the server
+  virtual void clipboardReceived(ClipboardID id, uint32_t sequence);
+
+  ClipboardSender &clipboardSender()
+  {
+    return m_clipboardSender;
+  }
+
 private:
   IEventQueue *m_events;
   ClipboardSender m_clipboardSender;

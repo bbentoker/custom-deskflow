@@ -567,6 +567,26 @@ Vuoi connetterti al server?
         <translation>La tua chiave TLS attuale è più piccola della dimensione minima consentita. Verrà generata una nuova chiave a 2048 bit.</translation>
     </message>
     <message>
+        <source>Receiving 1 copied item (%1)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Receiving %1 copied items (%2)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>1 copied item is ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 copied items are ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied files could not be received: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Address missing</source>
         <translation>Indirizzo mancante</translation>
     </message>

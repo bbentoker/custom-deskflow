@@ -48,6 +48,8 @@ if(WIN32)
     MSWindowsClipboardHTMLConverter.h
     MSWindowsClipboardImageConverter.cpp
     MSWindowsClipboardImageConverter.h
+    MSWindowsClipboardFileListConverter.cpp
+    MSWindowsClipboardFileListConverter.h
     MSWindowsClipboardRawConverter.cpp
     MSWindowsClipboardRawConverter.h
     MSWindowsClipboardUTF16Converter.cpp

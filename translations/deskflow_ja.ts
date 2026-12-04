@@ -535,6 +535,26 @@ Do you want to connect to the server?
         <translation>現在のTLS鍵長が許容される長さより小さいため、新しい2048ビット長の鍵を生成します。</translation>
     </message>
     <message>
+        <source>Receiving 1 copied item (%1)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Receiving %1 copied items (%2)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>1 copied item is ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 copied items are ready to paste</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied files could not be received: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>invalid certificate, generating a new one</source>
         <translation>無効な証明書、新しい証明書を生成しています</translation>
     </message>

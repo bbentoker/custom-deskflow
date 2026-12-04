@@ -1325,9 +1325,10 @@ void OSXComputer::onScrollWheel(CGEventRef event)
   // A trackpad (and its momentum phase) reports a smooth distance in points, but its line
   // delta is a coarse 0/1/2..., which became whole notches on the client: jumpy, not linear.
   // Send the point distance instead, as sub-notch wheel units (Windows: 120 = one notch,
-  // about 100 px in most apps, so ~1.2 units per point keeps content moving about 1:1).
+  // about 100 px in most apps, so ~1.2 units per point keeps content moving about 1:1; 1.6
+  // felt better on the Windows client, a little faster than the finger).
   // Fractions are carried to the next event so slow scrolls are not rounded away.
-  static const double kUnitsPerPoint = 1.2;
+  static const double kUnitsPerPoint = 1.6;
   m_scrollRestX += kUnitsPerPoint * CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis2);
   m_scrollRestY += kUnitsPerPoint * CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis1);
   const auto x = static_cast<int32_t>(m_scrollRestX); // truncates toward zero, keeps the sign

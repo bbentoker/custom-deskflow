@@ -54,6 +54,18 @@ void ClipboardSender::sendRemaining()
   }
 }
 
+void ClipboardSender::setIdleWork(std::function<bool()> work)
+{
+  m_idleWork = std::move(work);
+}
+
+void ClipboardSender::wakeIdleWork()
+{
+  if (!m_sending && m_idleWork) {
+    m_idleWork();
+  }
+}
+
 void ClipboardSender::beginTransfer(ClipboardID id, Transfer transfer)
 {
   m_current = std::move(transfer);
@@ -75,6 +87,10 @@ void ClipboardSender::beginTransfer(ClipboardID id, Transfer transfer)
 void ClipboardSender::sendNextChunk()
 {
   if (!m_sending) {
+    // the clipboard goes first, and the flush after its last chunk lets other data continue
+    if (m_idleWork) {
+      m_idleWork();
+    }
     return;
   }
 

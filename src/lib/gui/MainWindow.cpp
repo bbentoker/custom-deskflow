@@ -32,6 +32,8 @@
 #include "net/FingerprintDatabase.h"
 #include "widgets/StatusBar.h"
 
+#include <QLocale>
+#include <QTimer>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -262,6 +264,36 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::clipboardReceiving, m_statusBar, &StatusBar::showClipboardReceiving);
   connect(&m_coreProcess, &CoreProcess::clipboardReceived, m_statusBar, &StatusBar::showClipboardReceived);
   connect(&m_coreProcess, &CoreProcess::clipboardOverLimit, m_statusBar, &StatusBar::showClipboardOverLimit);
+
+  // fork: copied files arrive before they can be pasted, so say when; a quick copy only gets the "ready" notice
+  auto *filesReceivingNotice = new QTimer(this);
+  filesReceivingNotice->setSingleShot(true);
+  filesReceivingNotice->setInterval(1000);
+  connect(&m_coreProcess, &CoreProcess::filesReceiving, this, [this, filesReceivingNotice](qint64 items, qint64 bytes) {
+    filesReceivingNotice->disconnect();
+    connect(filesReceivingNotice, &QTimer::timeout, this, [this, items, bytes] {
+      const auto size = QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat);
+      m_trayIcon->showMessage(
+          kAppName, (items == 1 ? tr("Receiving 1 copied item (%1)…").arg(size)
+                     : tr("Receiving %1 copied items (%2)…").arg(items).arg(size)),
+          QSystemTrayIcon::Information, 5000
+      );
+    });
+    filesReceivingNotice->start();
+  });
+  connect(&m_coreProcess, &CoreProcess::filesReceived, this, [this, filesReceivingNotice](qint64 items) {
+    filesReceivingNotice->stop();
+    m_trayIcon->showMessage(
+        kAppName, items == 1 ? tr("1 copied item is ready to paste") : tr("%1 copied items are ready to paste").arg(items),
+        QSystemTrayIcon::Information, 4000
+    );
+  });
+  connect(&m_coreProcess, &CoreProcess::filesFailed, this, [this, filesReceivingNotice](const QString &reason) {
+    filesReceivingNotice->stop();
+    m_trayIcon->showMessage(
+        kAppName, tr("Copied files could not be received: %1").arg(reason), QSystemTrayIcon::Warning, 8000
+    );
+  });
 
   connect(m_actionAbout, &QAction::triggered, this, &MainWindow::openAboutDialog);
   connect(m_actionMinimize, &QAction::triggered, this, &MainWindow::hide);

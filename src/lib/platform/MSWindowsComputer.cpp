@@ -22,6 +22,7 @@
 #include "deskflow/Clipboard.h"
 #include "deskflow/DisplayException.h"
 #include "deskflow/KeyMap.h"
+#include "deskflow/FileList.h"
 #include "platform/MSWindowsClipboard.h"
 #include "platform/MSWindowsDesks.h"
 #include "platform/MSWindowsEventQueueBuffer.h"
@@ -29,6 +30,7 @@
 #include "platform/MSWindowsScreenSaver.h"
 
 #include <Shlobj.h>
+#include <Wtsapi32.h>
 #include <algorithm>
 #include <comutil.h>
 #include <string.h>
@@ -1382,6 +1384,75 @@ void MSWindowsComputer::onClipboardChange()
   }
 }
 
+namespace {
+
+// the logged-in user's copied files, read by a short powershell run as that user; empty unless the core is the system
+std::string readCopiedFilesAsUser()
+{
+  DWORD session = 0;
+  HANDLE userToken = nullptr;
+  if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) || !WTSQueryUserToken(session, &userToken)) {
+    return {};
+  }
+
+  SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+  HANDLE readEnd = nullptr;
+  HANDLE writeEnd = nullptr;
+  if (!CreatePipe(&readEnd, &writeEnd, &inherit, 0)) {
+    CloseHandle(userToken);
+    return {};
+  }
+  SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
+
+  STARTUPINFOW startup{};
+  startup.cb = sizeof(startup);
+  startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+  startup.wShowWindow = SW_HIDE;
+  startup.hStdOutput = writeEnd;
+  startup.hStdError = writeEnd;
+  startup.lpDesktop = const_cast<wchar_t *>(L"winsta0\\default");
+  std::wstring command =
+      L"powershell.exe -NoProfile -NonInteractive -Sta -Command \"[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+      L"Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }\"";
+  PROCESS_INFORMATION process{};
+  const bool started = CreateProcessAsUserW(
+      userToken, nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+      &process
+  );
+  CloseHandle(writeEnd);
+  CloseHandle(userToken);
+  if (!started) {
+    LOG_DEBUG("could not ask the user's session for copied files, error %lu", GetLastError());
+    CloseHandle(readEnd);
+    return {};
+  }
+
+  std::string output;
+  char buffer[4096];
+  DWORD read = 0;
+  while (ReadFile(readEnd, buffer, sizeof(buffer), &read, nullptr) && read > 0) {
+    output.append(buffer, read);
+  }
+  WaitForSingleObject(process.hProcess, 5000);
+  CloseHandle(process.hThread);
+  CloseHandle(process.hProcess);
+  CloseHandle(readEnd);
+
+  // every line must be a path, so an error message is never taken for a file
+  std::vector<std::string> paths;
+  for (auto &line : deskflow::filelist::decode(output)) {
+    if (line.size() < 3 || line[1] != ':' || line[2] != '\\') {
+      LOG_DEBUG("copied files from the user's session not understood: %s", output.c_str());
+      return {};
+    }
+    paths.push_back(std::move(line));
+  }
+  LOG_DEBUG("user's session has %zu copied files", paths.size());
+  return deskflow::filelist::encode(paths);
+}
+
+} // namespace
+
 void MSWindowsComputer::startClipboardRead()
 {
   if (m_clipboardReader.joinable()) {
@@ -1394,9 +1465,17 @@ void MSWindowsComputer::startClipboardRead()
   m_readingSequenceNumber = GetClipboardSequenceNumber();
   m_readingClipboard = std::make_unique<Clipboard>();
   m_clipboardReader = std::thread([clipboard = m_readingClipboard.get(), window = m_window] {
+    const int formats = CountClipboardFormats();
     MSWindowsClipboard src(nullptr);
     Clipboard::copy(clipboard, &src);
     src.logUnreadableFormats();
+    if (formats == 0) {
+      // windows hides copied files from a core run as the system account (the service): ask a user process
+      if (const auto files = readCopiedFilesAsUser(); !files.empty() && clipboard->open(0)) {
+        clipboard->add(IClipboard::Format::FileList, files);
+        clipboard->close();
+      }
+    }
     PostMessage(window, kClipboardReadMessage, 0, 0);
   });
 }

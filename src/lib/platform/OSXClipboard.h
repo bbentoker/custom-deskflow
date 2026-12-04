@@ -41,6 +41,9 @@ private:
   void clearConverters();
   IOSXClipboardConverter *findConverter(Format format) const;
   std::string read(const IOSXClipboardConverter *converter) const;
+  // copied files are one file url per pasteboard item, unlike the other formats which use the first item
+  std::string readFileList() const;
+  void writeFileList(const std::string &data);
 
 private:
   using ConverterList = std::vector<IOSXClipboardConverter *>;

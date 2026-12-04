@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -37,6 +38,12 @@ public:
   void sendClipboard(std::string data, ClipboardID id, uint32_t sequence);
   void sendRemaining();
 
+  //! Called after each flush while no clipboard is being sent, to send other paced data (fork: file transfers)
+  void setIdleWork(std::function<bool()> work);
+
+  //! Runs the idle work now unless a clipboard is being sent, whose last flush will run it
+  void wakeIdleWork();
+
 private:
   struct Transfer
   {
@@ -59,4 +66,5 @@ private:
   bool m_sending = false;
   std::array<std::optional<Transfer>, kClipboardEnd> m_queued;
   QElapsedTimer m_sinceStart;
+  std::function<bool()> m_idleWork;
 };

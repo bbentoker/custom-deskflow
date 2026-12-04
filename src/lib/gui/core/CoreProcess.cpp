@@ -692,6 +692,12 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     } else {
       qWarning("core ipc got invalid clipboard over limit args: %s", args.toUtf8().constData());
     }
+  } else if (command == "filesReceiving") {
+    Q_EMIT filesReceiving(args.section(',', 0, 0).toLongLong(), args.section(',', 1, 1).toLongLong());
+  } else if (command == "filesReceived") {
+    Q_EMIT filesReceived(args.toLongLong());
+  } else if (command == "filesFailed") {
+    Q_EMIT filesFailed(args);
   }
 }
 

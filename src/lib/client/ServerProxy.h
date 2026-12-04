@@ -16,6 +16,7 @@
 
 class Client;
 class ClientInfo;
+class Clipboard;
 class EventQueueTimer;
 class IClipboard;
 namespace deskflow {
@@ -50,7 +51,7 @@ public:
 
   void onInfoChanged();
   bool onGrabClipboard(ClipboardID);
-  void onClipboardChanged(ClipboardID, const IClipboard *);
+  virtual void onClipboardChanged(ClipboardID, const IClipboard *);
 
   //@}
 
@@ -72,13 +73,27 @@ protected:
     return m_stream;
   }
 
+  //! A whole clipboard arrived from the server: puts it on the client's clipboard
+  virtual void clipboardReceived(ClipboardID id, const Clipboard &clipboard);
+
+  Client *getClient() const
+  {
+    return m_client;
+  }
+
+  ClipboardSender &clipboardSender()
+  {
+    return m_clipboardSender;
+  }
+
+  void resetKeepAliveAlarm();
+
 private:
   // if compressing mouse motion then send the last motion now
   void flushCompressedMouse();
 
   void sendInfo(const ClientInfo &);
 
-  void resetKeepAliveAlarm();
   void setKeepAliveRate(double);
 
   // modifier key translation

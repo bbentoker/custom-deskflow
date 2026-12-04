@@ -385,6 +385,9 @@ QVariant Settings::defaultValue(const QString &key)
   if (key == Server::ClipboardSizeLimit)
     return 128; // 128 MiB
 
+  if (key == Core::FileTransferLimit)
+    return 2048; // 2 GiB per paste
+
   return QVariant();
 }
 
