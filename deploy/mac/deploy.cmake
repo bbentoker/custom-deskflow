@@ -10,13 +10,20 @@ set(OS_STRING "macos-${BUILD_ARCHITECTURE}")
 
 if (OSX_BUNDLE)
   set(_codesign_identity "-")
+  # the hardened runtime only loads libraries signed by the same team: with an ad-hoc signature
+  # (no team) macOS then refuses the bundled Qt frameworks, so unsigned builds go without it
+  set(_codesign_flags "")
   if (APPLE_CODESIGN_DEV)
     set(_codesign_identity "${APPLE_CODESIGN_DEV}")
+    set(_codesign_flags "-hardened-runtime -timestamp")
   endif()
+  # the core is a second executable in the bundle: macdeployqt only fixes the libraries of the ones
+  # it is told about, so a Qt from elsewhere (such as Homebrew's) would stay linked by absolute path
   install(CODE "execute_process(COMMAND
     ${DEPLOYQT}
     \"\${CMAKE_INSTALL_PREFIX}/${DESKFLOW_APP_NAME}.app\"
-    -hardened-runtime -timestamp \"-codesign=${_codesign_identity}\"
+    \"-executable=\${CMAKE_INSTALL_PREFIX}/${DESKFLOW_APP_NAME}.app/Contents/MacOS/deskflow-core\"
+    ${_codesign_flags} \"-codesign=${_codesign_identity}\"
   )")
   set(CPACK_PACKAGE_ICON "${MY_DIR}/dmg-volume.icns")
   set(CPACK_DMG_BACKGROUND_IMAGE "${MY_DIR}/dmg-background.tiff")
