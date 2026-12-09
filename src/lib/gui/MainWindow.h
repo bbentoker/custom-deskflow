@@ -110,6 +110,8 @@ private:
   void coreModeToggled(bool checked);
   void updateModeControls();
   void updateModeControlLabels();
+  bool remoteHostEditedWhileRunning() const;
+  void updateToggleButtonAction();
   std::unique_ptr<Ui::MainWindow> ui;
 
   void createMenuBar();
@@ -210,5 +212,6 @@ private:
   // Server IP strategy optimization
   QStringList m_serverStartIPs;
   QString m_serverStartSuggestedIP;
+  QString m_startedRemoteHost; // the server address the running client core was started with
   QUrl m_helpPath;
 };

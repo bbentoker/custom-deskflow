@@ -458,6 +458,18 @@ void MainWindow::startCore()
     m_serverStartSuggestedIP = m_serverStartIPs.isEmpty() ? "" : m_serverStartIPs.first();
   }
 
+  m_startedRemoteHost = Settings::value(Settings::Client::RemoteHost).toString();
+
+  // Connect while a core already runs (e.g. the server address was changed): restart it so the
+  // new settings are used, instead of refusing because a core is already started.
+  if (m_coreProcess.isStarted()) {
+    qInfo().noquote() << "core already running, restarting it with the current settings";
+    saveSettings();
+    m_coreProcess.restart();
+    updateToggleButtonAction();
+    return;
+  }
+
   m_actionStartCore->setVisible(false);
   m_actionRestartCore->setVisible(true);
   m_coreProcess.start();
@@ -623,7 +635,7 @@ void MainWindow::updateModeControlLabels()
   m_actionStopCore->setText(stopText);
   m_actionStopCore->setIcon(stopIcon);
 
-  if (isStarted) {
+  if (isStarted && !remoteHostEditedWhileRunning()) {
     ui->btnToggleCore->setText(stopText);
     ui->btnToggleCore->setIcon(stopIcon);
   } else {
@@ -1010,21 +1022,21 @@ void MainWindow::coreProcessStateChanged(ProcessState state)
   }
 
   if (state == Started || state == Starting || state == RetryPending) {
-    disconnect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger);
-    connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStopCore, &QAction::trigger, Qt::UniqueConnection);
-
     ui->btnRestartCore->setEnabled(true);
     m_actionStartCore->setVisible(false);
     m_actionRestartCore->setVisible(true);
     m_actionStopCore->setEnabled(true);
 
+    if (state == Starting || m_startedRemoteHost.isEmpty()) {
+      m_startedRemoteHost = Settings::value(Settings::Client::RemoteHost).toString();
+    }
     if (state == Starting) {
       saveSettings();
     }
+    updateToggleButtonAction();
 
   } else {
-    disconnect(ui->btnToggleCore, &QPushButton::clicked, m_actionStopCore, &QAction::trigger);
-    connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger, Qt::UniqueConnection);
+    updateToggleButtonAction();
 
     ui->btnRestartCore->setEnabled(false);
     m_actionStartCore->setVisible(true);
@@ -1305,6 +1317,29 @@ void MainWindow::remoteHostChanged(const QString &newRemoteHost)
   } else {
     Settings::setValue(Settings::Client::RemoteHost, newRemoteHost);
   }
+
+  // While connected, a different address turns Disconnect back into Connect (which restarts).
+  updateToggleButtonAction();
+  updateModeControlLabels();
+}
+
+bool MainWindow::remoteHostEditedWhileRunning() const
+{
+  return m_coreProcess.mode() == CoreMode::Client && m_coreProcess.isStarted() &&
+         Settings::value(Settings::Client::RemoteHost).toString() != m_startedRemoteHost;
+}
+
+void MainWindow::updateToggleButtonAction()
+{
+  // The main button is Disconnect while a core runs, except when the server address was edited
+  // since it started: then it is Connect, and startCore restarts the core with the new address.
+  const bool stop = m_coreProcess.isStarted() && !remoteHostEditedWhileRunning();
+  disconnect(ui->btnToggleCore, &QPushButton::clicked, m_actionStartCore, &QAction::trigger);
+  disconnect(ui->btnToggleCore, &QPushButton::clicked, m_actionStopCore, &QAction::trigger);
+  connect(
+      ui->btnToggleCore, &QPushButton::clicked, stop ? m_actionStopCore : m_actionStartCore, &QAction::trigger,
+      Qt::UniqueConnection
+  );
 }
 
 void MainWindow::updateIpLabel(const QStringList &addresses)

@@ -105,6 +105,17 @@ Highest risk; reuses the Phase 3 data connection and staging.
 - Known hard parts: OLE drag runs its own modal loop on Windows; macOS needs a window to start a dragging session from the background core; timing between button release and drop.
 - Start with a time-boxed spike (2–3 days) for Mac → Windows only; decide go/no-go with the owner before Windows → Mac.
 
+### Decision 2026-12-07: native drag (option A), paused until the owner says "continue"
+
+the owner chose native drag (drop lands where the button is released) over the simple "always drop on the Desktop" version. Build is paused until the owner says continue. Build order, each direction with a hardware check:
+1. **Switch with a button held:** `Server::isSwitchOkay` locks while a button is down (`Server.cpp` ~855, via `Computer::isLockedToComputer`). Allow the switch only while a file drag is active; send the client a mouse-down after `enter`.
+2. **Mac → Windows:** read file URLs from `NSPasteboardNameDrag` (unused helper `OSXPasteboardPeeker.m` shows the idea), cancel the Mac drag (planned: post Escape; untested), start the Phase 3 fetch at once. On Windows a small helper exe started as the session user (as the PowerShell clipboard reader is) runs `DoDragDrop` with `CF_HDROP` of the staged paths. The client delays injecting the mouse-up until the files are staged. Hardware check: Finder → Explorer folder.
+3. **Windows → Mac, detect:** a transparent topmost drop-target window (owned by the user-run helper, since UIPI blocks Explorer → SYSTEM drops) appears at the exit edge while a button is held; `DragEnter` reads `CF_HDROP`. On release on the Mac the client injects mouse-up over that window, which returns `DROPEFFECT_NONE`, so Explorer cancels cleanly.
+4. **Windows → Mac, drop:** start an `NSDraggingSession` on the core's main thread (QApplication owns NSApp) with `NSFilePromiseProvider`; Finder asks for the file at drop and shows progress while the transfer completes. Fallback if a background process cannot start the session: start it from the GUI app. Hardware check: Explorer → Mac desktop / Finder.
+5. Tests, one commit per direction, no push.
+
+Protocol 1.10 adds two drag messages (begin / files-in-drag); data still goes over the 1.9 file messages. Old `DDRG`/`DFTR` stubs stay unused. Estimate 1.5–2 days. Main risks: cancelling the Mac drag cleanly; starting a Mac drag while the physical button is already down.
+
 ---
 
 ## Open questions for the owner

@@ -1315,8 +1315,9 @@ void OSXComputer::onScrollWheel(CGEventRef event)
   if (CGEventGetIntegerValueField(event, kCGScrollWheelEventIsContinuous) == 0) {
     m_scrollRestX = 0.0;
     m_scrollRestY = 0.0;
+    // macos and windows count sideways scrolling in opposite directions (as the carbon path above does)
     onMouseWheel(
-        mapScrollWheelToDeskflow(static_cast<int32_t>(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2))),
+        -mapScrollWheelToDeskflow(static_cast<int32_t>(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2))),
         mapScrollWheelToDeskflow(static_cast<int32_t>(CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1)))
     );
     return;
@@ -1329,7 +1330,8 @@ void OSXComputer::onScrollWheel(CGEventRef event)
   // felt better on the Windows client, a little faster than the finger).
   // Fractions are carried to the next event so slow scrolls are not rounded away.
   static const double kUnitsPerPoint = 1.6;
-  m_scrollRestX += kUnitsPerPoint * CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis2);
+  // sideways is negated: macos and windows count it in opposite directions
+  m_scrollRestX -= kUnitsPerPoint * CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis2);
   m_scrollRestY += kUnitsPerPoint * CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis1);
   const auto x = static_cast<int32_t>(m_scrollRestX); // truncates toward zero, keeps the sign
   const auto y = static_cast<int32_t>(m_scrollRestY);
