@@ -49,3 +49,6 @@ CMakeFiles/*
 # Ai helperfilers
 **/[cC]laude.[mM][dD]
 **/CLAUDE.[mM][dD]
+
+# Fork: extra local build folders (release test builds)
+/build-*/

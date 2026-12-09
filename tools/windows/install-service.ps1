@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: (C) 2026 Custom Deskflow contributors
+# SPDX-License-Identifier: MIT
 # Custom Deskflow: install (or repair) the Windows service for the dev build. Run as admin, once.
 # Same role as stock Deskflow's service (deploy/windows/wix-patch.xml.in): deskflow-daemon.exe runs as
 # LocalSystem and starts deskflow-core.exe in the user's session with full rights, so input works over

@@ -2,8 +2,8 @@
   <CPackWiXFragment Id="CM_CP_deskflow_daemon.exe">
     <ServiceInstall
       Id="ServiceInstall"
-      Name="Deskflow"
-      DisplayName="Deskflow"
+      Name="@DESKFLOW_APP_NAME@"
+      DisplayName="@DESKFLOW_APP_NAME@"
       Description="Runs the Core process on secure desktops (UAC prompts, login screen, etc)."
       ErrorControl="normal"
       Start="auto"
@@ -16,13 +16,13 @@
         ThirdFailureActionType="none"
       />
     </ServiceInstall>
-    <ServiceControl Id="ServiceControl" Name="Deskflow" Remove="uninstall" Start="install" Stop="both"/>
+    <ServiceControl Id="ServiceControl" Name="@DESKFLOW_APP_NAME@" Remove="uninstall" Start="install" Stop="both"/>
     <RemoveFile Id="RmOldLog" On="install" Name="deskflow-daemon.log"/>
   </CPackWiXFragment>
 
   <CPackWiXFragment Id="CM_CP_deskflow_core.exe">
-    <firewall:FirewallException Id="ServerFirewallException" Name="Deskflow Server" Program="[INSTALL_ROOT]deskflow-core.exe" Scope="any"/>
-    <firewall:FirewallException Id="ClientFirewallException" Name="Deskflow Client" Program="[INSTALL_ROOT]deskflow-core.exe" Scope="any"/>
+    <firewall:FirewallException Id="ServerFirewallException" Name="@DESKFLOW_APP_NAME@ Server" Program="[INSTALL_ROOT]deskflow-core.exe" Scope="any"/>
+    <firewall:FirewallException Id="ClientFirewallException" Name="@DESKFLOW_APP_NAME@ Client" Program="[INSTALL_ROOT]deskflow-core.exe" Scope="any"/>
   </CPackWiXFragment>
 
   <CPackWiXFragment Id="#PRODUCT">
@@ -46,7 +46,7 @@
     -->
     <util:CloseApplication
       Id="CloseDeskflowGui"
-      Target="deskflow.exe"
+      Target="@DESKFLOW_INSTANCE_ID@.exe"
       CloseMessage="yes"
       RebootPrompt="no"
       TerminateProcess="10" />
@@ -76,7 +76,7 @@
            Value="RunDeskflow"
            Condition= "WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
-       <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Run Deskflow when finished" />
+       <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Run @DESKFLOW_APP_NAME@ when finished" />
     </UI>
     <CustomAction
       Id="CheckVCRedist"
@@ -90,7 +90,7 @@
 
     <CustomAction
       Id="RunDeskflow"
-      ExeCommand="[INSTALL_ROOT]deskflow.exe"
+      ExeCommand="[INSTALL_ROOT]@DESKFLOW_INSTANCE_ID@.exe"
       Directory="INSTALL_ROOT"
       Execute="immediate"
       Impersonate="yes"

@@ -1,0 +1,154 @@
+# SPDX-FileCopyrightText: (C) 2026 Custom Deskflow contributors
+# SPDX-License-Identifier: MIT
+
+# Custom Deskflow: builds the macOS and Windows packages and publishes them as a GitHub release.
+# - Pushing a tag "v*" (for example v1.27.0-custom.1) builds, checks and publishes the release.
+# - Running it by hand (Actions > Release > Run workflow) only builds and checks; the packages
+#   are kept as the run's artifacts.
+# The packages are not signed or notarized: macOS asks to confirm on first open, Windows shows
+# SmartScreen. They use the fork's own identity (DESKFLOW_DEV_IDENTITY), so they never replace an
+# official Deskflow install.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CMAKE_CONFIGURE: "cmake -Bbuild -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DDESKFLOW_DEV_IDENTITY=ON"
+
+jobs:
+  package:
+    name: ${{ matrix.target.name }}
+    runs-on: ${{ matrix.target.runs-on }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: windows-x64
+            runs-on: windows-2022
+            config-args: "-G Ninja"
+            vcpkg-triplet: x64-windows-release
+            arch: amd64
+            qt-version: 6.12
+
+          - name: macos-arm64
+            runs-on: macos-15
+            qt-version: 6.12
+            config-args: '-DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14'
+
+          - name: macos-x64
+            runs-on: macos-15-intel
+            qt-version: 6.9.3
+            config-args: '-DCMAKE_OSX_ARCHITECTURES="x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12 -DCMAKE_OSX_SYSROOT=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk'
+
+    steps:
+      # gets the tags too, which the version number is read from
+      - name: Checkout
+        uses: sithlord48/fancy-checkout@v2
+
+      - name: Setup VC++ environment
+        if: runner.os == 'Windows'
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: ${{ matrix.target.arch }}
+          spectre: true
+
+      - name: Install dependencies
+        id: get-deps
+        uses: ./.github/actions/install-dependencies
+        with:
+          qt-version: ${{ matrix.target.qt-version }}
+          vcpkg-triplet: ${{ matrix.target.vcpkg-triplet }}
+
+      - name: Get version
+        uses: ./.github/actions/get-version
+
+      - name: Configure
+        run: ${{ env.CMAKE_CONFIGURE }} ${{ matrix.target.config-args }} ${{ steps.get-deps.outputs.vcpkg-cmake-config }} -DPACKAGE_VERSION_LABEL="${{ env.DESKFLOW_PACKAGE_VERSION }}"
+
+      - name: Build and package
+        shell: bash
+        run: |
+          cmake --build build --config Release -j8
+          # making the macOS disk image is flaky on the runners: try a few times
+          for i in 1 2 3 4 5; do
+            if cmake --build build --config Release -j8 --target package; then exit 0; fi
+            echo "Package attempt $i failed"
+            sleep 2
+          done
+          exit 1
+
+      - name: Check the package
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            dmg=$(ls build/custom-deskflow-*.dmg | head -1)
+            echo "Y" | hdiutil attach "$dmg" -nobrowse -mountpoint /tmp/custom-deskflow-dmg
+            app="/tmp/custom-deskflow-dmg/Custom Deskflow.app"
+            /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Contents/Info.plist"
+            "$app/Contents/MacOS/deskflow-core" --version
+            hdiutil detach /tmp/custom-deskflow-dmg
+          else
+            ls build/custom-deskflow-*.msi
+            7z x build/custom-deskflow-*-portable.zip -otmp/custom-deskflow-pkg
+            exe=$(find tmp/custom-deskflow-pkg -name "deskflow-core.exe" -type f | head -1)
+            test -n "$(find tmp/custom-deskflow-pkg -name "deskflow-user-helper.exe" -type f)"
+            test -n "$(find tmp/custom-deskflow-pkg -name "custom-deskflow.exe" -type f)"
+            exe_dir=$(dirname "$exe")
+            export PATH="$exe_dir:$(dirname "$exe_dir"):$PATH"
+            "$exe" --version
+          fi
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.target.name }}
+          path: build/custom-deskflow-*.*
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Checksums
+        run: cd dist && sha256sum custom-deskflow-* > sums.txt && cat sums.txt
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            **Custom Deskflow** is an unofficial, personal fork of [Deskflow](https://github.com/deskflow/deskflow). It is not made or supported by the Deskflow project.
+
+            ### Downloads
+            - **macOS (Apple Silicon):** `custom-deskflow-*-macos-arm64.dmg`
+            - **macOS (Intel):** `custom-deskflow-*-macos-x86_64.dmg`
+            - **Windows:** `custom-deskflow-*-win-x64.msi` (installer, with the service), or the `-portable.zip`
+
+            Copying and dragging files needs Custom Deskflow on both computers.
+
+            ### The packages are not signed
+            - **macOS:** after moving the app to Applications, right-click it and choose **Open** the first time (or run `xattr -dr com.apple.quarantine "/Applications/Custom Deskflow.app"`).
+            - **Windows:** if SmartScreen appears, choose **More info**, then **Run anyway**.
+
+            Run only one of Custom Deskflow and an official Deskflow at a time.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: (C) 2026 Custom Deskflow contributors
+# SPDX-License-Identifier: MIT
 # Custom Deskflow: update the PC build and restart the app. Run over SSH by tools/windows/update-pc.sh
 # after the Mac pushed the code to branch `mac` and reset C:\src\deskflow to it.
 # Steps: stop the running build (and the service, if installed) -> build (no tests) -> start the service

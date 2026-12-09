@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: (C) 2026 Custom Deskflow contributors
+# SPDX-License-Identifier: MIT
 # Custom Deskflow: send the committed code to the Windows PC, build it there and restart the app.
 # Usage: tools/windows/update-pc.sh        (the SSH target: PC_HOST or git config custom.pcHost)
 # Sends HEAD only: uncommitted changes are NOT sent. Setup: docs/fork/WINDOWS-SETUP.md.

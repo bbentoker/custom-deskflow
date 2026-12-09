@@ -10,7 +10,7 @@ file(COPY_FILE
 
 # Generic Package Items
 set(CPACK_STRIP_FILES TRUE)
-set(CPACK_PACKAGE_NAME ${CMAKE_PROJECT_NAME})
+set(CPACK_PACKAGE_NAME ${DESKFLOW_INSTANCE_ID})
 set(CPACK_PACKAGE_CONTACT ${CMAKE_PROJECT_CONTACT})
 set(CPACK_PACKAGE_DESCRIPTION ${CMAKE_PROJECT_DESCRIPTION})
 set(CPACK_PACKAGE_VENDOR ${CMAKE_PROJECT_VENDOR})
@@ -33,8 +33,8 @@ else()
   message(STATUS "UNKNOWN System: ${CMAKE_SYSTEM_NAME}")
 endif()
 
-# Always use "deskflow" for start of name
-set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PACKAGE_VERSION_LABEL}-${OS_STRING}")
+# Always use the app's id ("deskflow", or "custom-deskflow" for the fork's identity) for start of name
+set(CPACK_PACKAGE_FILE_NAME "${DESKFLOW_INSTANCE_ID}-${PACKAGE_VERSION_LABEL}-${OS_STRING}")
 message(STATUS "Package Basename: ${CPACK_PACKAGE_FILE_NAME}")
 
 include(CPack)

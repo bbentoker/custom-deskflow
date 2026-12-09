@@ -1,4 +1,6 @@
 @echo off
+rem SPDX-FileCopyrightText: (C) 2026 Custom Deskflow contributors
+rem SPDX-License-Identifier: MIT
 rem Custom Deskflow Windows build (driven over SSH from the Mac). Usage: build.cmd [configure]
 rem Set SKIP_TESTS=1 to build without running the unit tests (used by update.ps1).
 call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
