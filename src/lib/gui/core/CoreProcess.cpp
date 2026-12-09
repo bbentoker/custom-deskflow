@@ -694,6 +694,12 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     }
   } else if (command == "filesReceiving") {
     Q_EMIT filesReceiving(args.section(',', 0, 0).toLongLong(), args.section(',', 1, 1).toLongLong());
+  } else if (command == "fileDrag") {
+    // "<press number>:<FileList text in base64>", base64 so a path may hold '='
+    const auto colon = args.indexOf(QLatin1Char(':'));
+    const auto pressNumber = args.left(colon).toLongLong();
+    const auto text = QString::fromUtf8(QByteArray::fromBase64(args.mid(colon + 1).toLatin1()));
+    Q_EMIT fileDragRequested(text.split('\n', Qt::SkipEmptyParts), pressNumber);
   } else if (command == "filesReceived") {
     Q_EMIT filesReceived(args.toLongLong());
   } else if (command == "filesFailed") {

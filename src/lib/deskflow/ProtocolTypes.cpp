@@ -55,6 +55,7 @@ const char *const kMsgDFileChunk = "DFCH%4i%4i%s";
 const char *const kMsgDFileDone = "DFDN%4i";
 const char *const kMsgDFileError = "DFER%4i%s";
 const char *const kMsgDFileCancel = "DFCA%4i";
+const char *const kMsgDFileDrag = "DFDG%s";
 const char *const kMsgQInfo = "QINF";
 const char *const kMsgEIncompatible = "EICV%2i%2i";
 const char *const kMsgEBusy = "EBSY";

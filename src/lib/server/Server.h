@@ -205,6 +205,9 @@ public:
   //! True when the primary computer copied what is on clipboard \p id (fork: only its files are offered)
   bool isClipboardOwnedByPrimary(ClipboardID id) const;
 
+  //! A drag of the files in \p list reached \p client's screen edge, an empty list: it went away
+  void clientFileDragAtEdge(BaseClientProxy *client, const std::string &list);
+
   //@}
 
 private:
@@ -218,6 +221,7 @@ private:
   // according to this object only, ignoring what the primary client
   // says.
   bool isLockedToComputerServer() const;
+  bool isLockedOnClient() const;
 
   // returns true iff mouse should be locked to the current m_computer
   // according to this object or the primary client.
@@ -399,6 +403,19 @@ private:
   BaseClientProxy *m_activeSaver = nullptr;
 
   BaseClientProxy *m_switchComputer = nullptr;
+
+  // files of the primary's drag that the switch being decided carries to the client (fork)
+  std::string m_dragFiles;
+
+  // the primary's buttons held now, as its press and release events said. While the cursor is
+  // on a client these decide the edge lock: the Mac's own button state is wrong there (it keeps
+  // a button down after a release passed to the client, and misses a trackpad drag's press).
+  uint32_t m_heldButtons = 0;
+
+  // a client's drag at its screen edge, which may cross onto the primary
+  BaseClientProxy *m_edgeDragClient = nullptr;
+  std::string m_edgeDragFiles;
+  bool m_dragToPrimary = false;
   double m_switchWaitDelay = 0.0;
   EventQueueTimer *m_switchWaitTimer = nullptr;
 

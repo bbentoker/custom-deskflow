@@ -101,6 +101,7 @@ Q_SIGNALS:
   void clipboardOverLimit(qint64 bytes, qint64 limit);
   void filesReceiving(qint64 items, qint64 bytes);
   void filesReceived(qint64 items);
+  void fileDragRequested(const QStringList &paths, qint64 pressNumber);
   void filesFailed(const QString &reason);
 
 private Q_SLOTS:

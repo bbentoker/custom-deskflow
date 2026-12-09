@@ -53,6 +53,12 @@ public:
   bool onGrabClipboard(ClipboardID);
   virtual void onClipboardChanged(ClipboardID, const IClipboard *);
 
+  //! A drag of the files in \p list reached this computer's screen edge, empty when it went away
+  virtual void onFileDragAtEdge(const std::string &list)
+  {
+    (void)list;
+  }
+
   //@}
 
 protected:

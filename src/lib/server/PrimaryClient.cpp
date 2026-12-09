@@ -211,6 +211,26 @@ std::string PrimaryClient::getSecureInputApp() const
   return m_computer->getSecureInputApp();
 }
 
+bool PrimaryClient::getDraggedFiles(std::string &list) const
+{
+  return m_computer->getDraggedFiles(list);
+}
+
+void PrimaryClient::cancelFileDrag()
+{
+  m_computer->cancelFileDrag();
+}
+
+void PrimaryClient::startFileDrag(const std::string &list)
+{
+  m_computer->startFileDrag(list);
+}
+
+void PrimaryClient::finishFileDrag(const std::string &list)
+{
+  m_computer->finishFileDrag(list);
+}
+
 void PrimaryClient::secureInputNotification(const std::string &app) const
 {
   LOG_INFO("application \"%s\" is blocking the keyboard", app.c_str());

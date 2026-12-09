@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "deskflow/ClipboardTypes.h"
 #include "deskflow/IComputer.h"
 #include "deskflow/IKeyState.h"
@@ -134,6 +136,45 @@ public:
   alternative on other platforms
   */
   virtual std::string getSecureInputApp() const = 0;
+
+  //! @name file drag across computers (fork)
+  //@{
+
+  //! The files (FileList text) of a drag that started while the left button is held, if any
+  virtual bool getDraggedFiles(std::string &list) const
+  {
+    (void)list;
+    return false;
+  }
+
+  //! Ends this computer's own file drag, whose files went on to another computer
+  virtual void cancelFileDrag()
+  {
+    // no file drags by default
+  }
+
+  //! Starts a drag of the files in \p list (FileList text) under the cursor; they may still be arriving
+  virtual void startFileDrag(const std::string &list)
+  {
+    (void)list;
+  }
+
+  //! The files of the drag started last are all here at the paths in \p list, empty when none came
+  virtual void finishFileDrag(const std::string &list)
+  {
+    (void)list;
+  }
+
+  //! Called with the files (FileList text) of a drag that reached the screen edge, empty when it left
+  using FileDragHandler = std::function<void(const std::string &list)>;
+
+  //! Sets who hears of drags at the screen edge, for a computer that can catch them
+  virtual void setFileDragHandler(FileDragHandler handler)
+  {
+    (void)handler;
+  }
+
+  //@}
 
   //@}
   //! @name accessors

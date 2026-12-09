@@ -211,6 +211,35 @@ bool FileTransfer::buildEntries(
   return true;
 }
 
+void FileTransfer::setDragOffer(const std::string &list)
+{
+  if (list != m_dragOffer) {
+    LOG_DEBUG("offering %zu dragged files", decode(list).size());
+    m_dragOffer = list;
+  }
+}
+
+std::string FileTransfer::plannedLocalList(const std::string &list) const
+{
+  if (!m_fetch.active) {
+    return {};
+  }
+  // the same names the sending side gives (buildEntries) and this side writes (onEntry)
+  std::set<std::string> taken;
+  std::vector<std::string> paths;
+  for (const auto &text : decode(list)) {
+    // the peer's path: Windows separates with '\\', which a Mac would read as part of the name
+    const auto slash = text.find_last_of("/\\");
+    const auto base = slash == std::string::npos ? text : text.substr(slash + 1);
+    auto name = uniqueTopLevel(wireName(fromUtf8(base)), taken);
+#if defined(_WIN32)
+    name = windowsSafeName(name);
+#endif
+    paths.push_back(toUtf8(m_fetch.dir / fromUtf8(name)));
+  }
+  return encode(paths);
+}
+
 void FileTransfer::onRequest()
 {
   uint32_t id = 0;
@@ -224,7 +253,7 @@ void FileTransfer::onRequest()
     stopServing({});
   }
 
-  if (list.empty() || list != m_offer) {
+  if (list.empty() || (list != m_offer && list != m_dragOffer)) {
     LOG_WARN("peer asked for files that are no longer copied");
     std::string reason = "the files are no longer copied";
     ProtocolUtil::writef(m_stream, kMsgDFileError, id, &reason);

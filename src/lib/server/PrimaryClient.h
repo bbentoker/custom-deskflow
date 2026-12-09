@@ -128,6 +128,14 @@ public:
   void sendDragInfo(uint32_t fileCount, const char *info, size_t size) override;
   void fileChunkSending(uint8_t mark, char *data, size_t dataSize) override;
   std::string getSecureInputApp() const override;
+  //! See IPlatformComputer::getDraggedFiles()
+  bool getDraggedFiles(std::string &list) const;
+  //! See IPlatformComputer::cancelFileDrag()
+  void cancelFileDrag();
+  //! See IPlatformComputer::startFileDrag()
+  void startFileDrag(const std::string &list);
+  //! See IPlatformComputer::finishFileDrag()
+  void finishFileDrag(const std::string &list);
   void secureInputNotification(const std::string &app) const override;
 
   deskflow::IStream *getStream() const override

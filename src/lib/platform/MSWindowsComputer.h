@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <filesystem>
 #include <thread>
 
 #define WIN32_LEAN_AND_MEAN
@@ -124,6 +125,9 @@ public:
   void setSequenceNumber(uint32_t) override;
   bool isPrimary() const override;
   std::string getSecureInputApp() const override;
+  void startFileDrag(const std::string &list) override;
+  void finishFileDrag(const std::string &list) override;
+  void setFileDragHandler(FileDragHandler handler) override;
 
 protected:
   // IPlatformComputer overrides
@@ -252,6 +256,11 @@ private:
 
   static HINSTANCE s_windowInstance;
   static constexpr UINT kClipboardReadMessage = WM_APP + 0x0020;
+  static constexpr UINT kDragReadyMessage = WM_APP + 0x0021;
+  static constexpr UINT kEdgeDragMessage = WM_APP + 0x0022;
+
+  void startEdgeHelper();
+  void stopEdgeHelper();
 
   // true if computer is being used as a primary computer, false otherwise
   bool m_isPrimary;
@@ -310,6 +319,17 @@ private:
   DWORD m_clipboardSequenceNumber = 0;
   bool m_ownClipboard = false;
   std::thread m_clipboardReader;
+
+  // a file drag that crossed from the server: the helper run as the user that holds it, and the
+  // file it reads the dragged paths from
+  std::thread m_dragHelper;
+  std::filesystem::path m_dragListFile;
+
+  // the helper run as the user that catches drags at the screen edge, while a server listens
+  FileDragHandler m_fileDragHandler;
+  std::thread m_edgeReader;
+  HANDLE m_edgeInput = nullptr;
+  HANDLE m_edgeProcess = nullptr;
   std::unique_ptr<Clipboard> m_readingClipboard;
   DWORD m_readingSequenceNumber = 0;
   std::unique_ptr<Clipboard> m_clipboardSnapshot;

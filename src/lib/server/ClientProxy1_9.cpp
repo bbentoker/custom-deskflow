@@ -8,7 +8,13 @@
 
 #include "base/Log.h"
 #include "deskflow/FileList.h"
+#include "deskflow/ProtocolTypes.h"
+#include "deskflow/ProtocolUtil.h"
 #include "server/Server.h"
+
+#include <utility>
+
+#include <cstring>
 
 namespace {
 
@@ -40,6 +46,9 @@ ClientProxy1_9::ClientProxy1_9(
 
 ClientProxy1_9::~ClientProxy1_9()
 {
+  if (m_dragDone) {
+    std::exchange(m_dragDone, nullptr)({});
+  }
   clipboardSender().setIdleWork({});
 }
 
@@ -59,8 +68,43 @@ void ClientProxy1_9::setClipboard(ClipboardID id, const IClipboard *clipboard)
   }
 }
 
+void ClientProxy1_9::fileDragEntered(const std::string &list)
+{
+  LOG_DEBUG("file drag of %zu items entered \"%s\"", deskflow::filelist::decode(list).size(), getName().c_str());
+  m_files.setDragOffer(list);
+  auto copy = list;
+  ProtocolUtil::writef(getStream(), kMsgDFileDrag, &copy);
+}
+
+std::string ClientProxy1_9::fetchFileDrag(const std::string &list, std::function<void(const std::string &)> done)
+{
+  if (m_dragDone) {
+    std::exchange(m_dragDone, nullptr)({});
+  }
+  m_dragDone = std::move(done);
+  m_files.fetch(list, [this](bool ok, const std::string &localList, const std::string &) {
+    if (m_dragDone) {
+      std::exchange(m_dragDone, nullptr)(ok ? localList : std::string());
+    }
+  });
+  if (!m_files.isFetching()) {
+    if (m_dragDone) {
+      std::exchange(m_dragDone, nullptr)({});
+    }
+    return {};
+  }
+  return m_files.plannedLocalList(list);
+}
+
 bool ClientProxy1_9::parseMessage(const uint8_t *code)
 {
+  if (std::memcmp(code, kMsgDFileDrag, 4) == 0) {
+    std::string list;
+    if (ProtocolUtil::readf(getStream(), kMsgDFileDrag + 4, &list)) {
+      m_server->clientFileDragAtEdge(this, list);
+    }
+    return true;
+  }
   return m_files.parseMessage(code) || ClientProxy1_8::parseMessage(code);
 }
 
@@ -68,7 +112,8 @@ void ClientProxy1_9::clipboardReceived(ClipboardID id, uint32_t sequence)
 {
   const auto list = id == kClipboardClipboard ? fileListOf(m_clipboard[id].m_clipboard) : std::string();
   if (list.empty()) {
-    if (id == kClipboardClipboard) {
+    // a clipboard without files ends a clipboard fetch, never a drag's (one comes along on leave)
+    if (id == kClipboardClipboard && !m_dragDone) {
       m_files.cancelFetch();
     }
     ClientProxy1_8::clipboardReceived(id, sequence);
@@ -76,6 +121,9 @@ void ClientProxy1_9::clipboardReceived(ClipboardID id, uint32_t sequence)
   }
 
   // the server hears of the clipboard once the files are here, so a paste never finds them missing
+  if (m_dragDone) {
+    std::exchange(m_dragDone, nullptr)({});
+  }
   m_files.fetch(list, [this, id, sequence](bool ok, const std::string &localList, const std::string &) {
     Clipboard rewritten;
     deskflow::filelist::rewriteClipboard(rewritten, m_clipboard[id].m_clipboard, ok ? localList : std::string());

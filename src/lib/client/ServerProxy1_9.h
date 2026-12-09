@@ -22,11 +22,23 @@ public:
   ~ServerProxy1_9() override;
 
   void onClipboardChanged(ClipboardID id, const IClipboard *clipboard) override;
+  void onFileDragAtEdge(const std::string &list) override;
 
 protected:
   ConnectionResult parseMessage(const uint8_t *code) override;
   void clipboardReceived(ClipboardID id, const Clipboard &clipboard) override;
 
 private:
+  void fileDragEntered();
+  void finishFileDrag(bool ok, const std::string &localList);
+
   FileTransfer m_files;
+
+  // a drag of the server's files is on this computer while they arrive; the drop (left button
+  // up) waits for them
+  bool m_dragArriving = false;
+  bool m_dropWaiting = false;
+
+  // files of this computer's drag at the screen edge, which the server may take over
+  std::string m_edgeDragFiles;
 };

@@ -218,6 +218,15 @@ public:
   */
   std::string getSecureInputApp() const;
 
+  //! See IPlatformComputer::getDraggedFiles()
+  bool getDraggedFiles(std::string &list) const;
+  //! See IPlatformComputer::cancelFileDrag()
+  void cancelFileDrag();
+  //! See IPlatformComputer::startFileDrag()
+  void startFileDrag(const std::string &list);
+  //! See IPlatformComputer::finishFileDrag()
+  void finishFileDrag(const std::string &list);
+
   //@}
   //! @name accessors
   //@{

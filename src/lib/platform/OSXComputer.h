@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "deskflow/PlatformComputer.h"
 #include "platform/OSXClipboard.h"
 #include "platform/OSXPowerManager.h"
@@ -96,6 +98,11 @@ public:
   void setSequenceNumber(uint32_t) override;
   bool isPrimary() const override;
   std::string getSecureInputApp() const override;
+  bool getDraggedFiles(std::string &list) const override;
+  void cancelFileDrag() override;
+  void startFileDrag(const std::string &list) override;
+  void finishFileDrag(const std::string &list) override;
+  void postDragRelease();
 
   void waitForCarbonLoop() const;
 
@@ -337,4 +344,18 @@ private:
   OSXPowerManager m_powerManager;
 
   class OSXComputerImpl *m_impl;
+
+  // the drag pasteboard's change count when the left button went down: a file drag since then
+  // has changed it (written by the event tap thread)
+  std::atomic<long> m_dragCountAtPress{-1};
+
+  // a drag of another computer's files is on this computer: the left button's release is held
+  // back by the event tap until the files are here (m_dropHeld: it was), then posted again
+  std::atomic<bool> m_holdDrop{false};
+  std::atomic<bool> m_dropHeld{false};
+  std::atomic<unsigned> m_dragGeneration{0};
+  std::atomic<int64_t> m_leftPressNumber{0};
+  std::atomic<double> m_watchButtonsUntil{0};
+  // the next left release ends a drag of another computer's files
+  std::atomic<bool> m_macDragActive{false};
 };

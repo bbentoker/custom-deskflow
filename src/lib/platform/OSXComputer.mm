@@ -21,6 +21,7 @@
 #include "deskflow/ClientApp.h"
 #include "deskflow/Clipboard.h"
 #include "deskflow/DisplayInvalidException.h"
+#include "deskflow/FileList.h"
 #include "deskflow/KeyMap.h"
 #include "mt/CondVar.h"
 #include "mt/Lock.h"
@@ -28,6 +29,7 @@
 #include "mt/Thread.h"
 #include "platform/OSXClipboard.h"
 #include "platform/OSXEventQueueBuffer.h"
+#include "deskflow/ipc/CoreIpc.h"
 #include "platform/OSXKeyState.h"
 #include "platform/OSXMediaKeySupport.h"
 #include "platform/OSXMultitouch.h"
@@ -35,6 +37,7 @@
 #include "platform/OSXScreenSaver.h"
 
 #include <AppKit/NSEvent.h>
+#include <AppKit/NSPasteboard.h>
 #include <AvailabilityMacros.h>
 #include <IOKit/hidsystem/event_status_driver.h>
 #include <dispatch/dispatch.h>
@@ -306,12 +309,19 @@ int32_t OSXComputer::getJumpZoneSize() const
 
 bool OSXComputer::isAnyMouseButtonDown(uint32_t &buttonID) const
 {
-  if (m_buttonState.test(0)) {
-    buttonID = kButtonLeft;
-    return true;
+  // the buttons as they are now: a remembered state misses the release of a button held across
+  // to a client (a file drag), which the event tap passes to the client, and would keep the
+  // cursor locked there
+  static constexpr std::pair<CGMouseButton, ButtonID> kButtons[] = {
+      {kCGMouseButtonLeft, kButtonLeft}, {kCGMouseButtonRight, kButtonRight}, {kCGMouseButtonCenter, kButtonMiddle}
+  };
+  for (const auto &[macButton, button] : kButtons) {
+    if (CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, macButton)) {
+      buttonID = button;
+      return true;
+    }
   }
-
-  return (GetCurrentButtonState() != 0);
+  return false;
 }
 
 void OSXComputer::getCursorCenter(int32_t &x, int32_t &y) const
@@ -1072,6 +1082,10 @@ bool OSXComputer::onMouseButton(bool pressed, uint16_t macButton)
   // Buttons 2 and 3 are inverted on the mac
   ButtonID button = mapMacButtonToDeskflow(macButton);
 
+  if (pressed && button == kButtonLeft) {
+    m_dragCountAtPress = [[NSPasteboard pasteboardWithName:NSPasteboardNameDrag] changeCount];
+  }
+
   if (pressed) {
     LOG_VERBOSE("event: button press button=%d", button);
     if (button != kButtonNone) {
@@ -1753,15 +1767,54 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
 {
   OSXComputer *computer = (OSXComputer *)refcon;
 
+  // diagnosis of drags from another computer: every left press and release the tap sees for a while
+  if ((type == kCGEventLeftMouseDown || type == kCGEventLeftMouseUp) && Arch::time() < computer->m_watchButtonsUntil) {
+    const CGPoint at = CGEventGetLocation(event);
+    LOG_INFO(
+        "drag watch, event tap: %s number %lld click %lld from pid %lld at %.0f,%.0f; on this computer %d, hold "
+        "drop %d, button held (hid %d, session %d)",
+        type == kCGEventLeftMouseDown ? "press" : "release",
+        static_cast<long long>(CGEventGetIntegerValueField(event, kCGMouseEventNumber)),
+        static_cast<long long>(CGEventGetIntegerValueField(event, kCGMouseEventClickState)),
+        static_cast<long long>(CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID)), at.x, at.y,
+        computer->m_isOnComputer, computer->m_holdDrop.load(),
+        CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, kCGMouseButtonLeft),
+        CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft)
+    );
+  }
+
   switch (type) {
   case kCGEventLeftMouseDown:
   case kCGEventRightMouseDown:
   case kCGEventOtherMouseDown:
+    if (type == kCGEventLeftMouseDown) {
+      // macOS pairs a release with its press by this number; a drag started for another
+      // computer's files presses again with it, so the real release ends that drag
+      computer->m_leftPressNumber = CGEventGetIntegerValueField(event, kCGMouseEventNumber);
+      if (!computer->m_isOnComputer) {
+        LOG_INFO(
+            "drag watch, event tap: press number %lld while on a client",
+            static_cast<long long>(CGEventGetIntegerValueField(event, kCGMouseEventNumber))
+        );
+      }
+    }
     computer->onMouseButton(true, CGEventGetIntegerValueField(event, kCGMouseEventButtonNumber) + 1);
     break;
   case kCGEventLeftMouseUp:
   case kCGEventRightMouseUp:
   case kCGEventOtherMouseUp:
+    if (type == kCGEventLeftMouseUp && computer->m_macDragActive.exchange(false)) {
+      // the release of a drag of another computer's files. Its press went down while the cursor
+      // was on that computer, so macOS never saw it and discards this release: one it takes is
+      // posted instead, once the files are here (see finishFileDrag)
+      computer->m_dropHeld = true;
+      if (computer->m_holdDrop) {
+        LOG_INFO("drop waits for the dragged files to arrive");
+      } else if (computer->m_dropHeld.exchange(false)) {
+        computer->postDragRelease();
+      }
+      return nullptr;
+    }
     computer->onMouseButton(false, CGEventGetIntegerValueField(event, kCGMouseEventButtonNumber) + 1);
     break;
   case kCGEventLeftMouseDragged:
@@ -1892,6 +1945,109 @@ void OSXComputer::waitForCarbonLoop() const
   }
 
   LOG_DEBUG("carbon loop ready");
+}
+
+bool OSXComputer::getDraggedFiles(std::string &list) const
+{
+  if (m_dragCountAtPress < 0 || !CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, kCGMouseButtonLeft)) {
+    return false;
+  }
+  @autoreleasepool {
+    NSPasteboard *drag = [NSPasteboard pasteboardWithName:NSPasteboardNameDrag];
+    if (drag.changeCount == m_dragCountAtPress) {
+      return false; // nothing was dragged since the press, it holds an older drag
+    }
+    NSArray<NSURL *> *urls = [drag readObjectsForClasses:@[ [NSURL class] ]
+                                                 options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+    std::vector<std::string> paths;
+    for (NSURL *url in urls) {
+      // Finder drags file reference URLs (/.file/id=...), which need resolving to a path
+      NSURL *pathUrl = url.filePathURL;
+      if (pathUrl != nil && pathUrl.path != nil) {
+        paths.emplace_back(pathUrl.path.UTF8String);
+      }
+    }
+    if (paths.empty()) {
+      return false;
+    }
+    list = deskflow::filelist::encode(paths);
+    LOG_DEBUG("left button drags %zu files", paths.size());
+    return true;
+  }
+}
+
+void OSXComputer::cancelFileDrag()
+{
+  // Escape ends the drag where it started. Posted past the event tap, which would forward it to
+  // the client the cursor is on now.
+  LOG_DEBUG("cancelling the file drag on this computer");
+  CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate);
+  for (bool down : {true, false}) {
+    if (CGEventRef escape = CGEventCreateKeyboardEvent(source, kVK_Escape, down); escape != nullptr) {
+      CGEventPost(kCGSessionEventTap, escape);
+      CFRelease(escape);
+    }
+  }
+  if (source != nullptr) {
+    CFRelease(source);
+  }
+  m_dragCountAtPress = -1;
+}
+
+void OSXComputer::startFileDrag(const std::string &list)
+{
+  const auto paths = deskflow::filelist::decode(list);
+  if (paths.empty()) {
+    return;
+  }
+  const unsigned generation = ++m_dragGeneration;
+  m_watchButtonsUntil = Arch::time() + 30;
+  m_dropHeld = false;
+  m_holdDrop = true;
+  m_macDragActive = true;
+  // the app starts the drag: windows of this background process get no clicks
+  ipcSendToClient(
+      QStringLiteral("fileDrag"),
+      QString::number(m_leftPressNumber.load()) + QLatin1Char(':') +
+          QString::fromLatin1(QByteArray::fromStdString(list).toBase64(QByteArray::OmitTrailingEquals))
+  );
+
+  // never hold the drop for good, should the files neither come nor fail
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    if (m_dragGeneration == generation && m_holdDrop) {
+      LOG_WARN("dragged files took too long, dropping without them");
+      finishFileDrag({});
+    }
+  });
+}
+
+void OSXComputer::finishFileDrag(const std::string &list)
+{
+  if (!m_holdDrop.exchange(false)) {
+    return;
+  }
+  if (list.empty()) {
+    LOG_WARN("dragged files did not arrive");
+  }
+  if (m_dropHeld.exchange(false)) {
+    LOG_INFO("dragged files %s, dropping", list.empty() ? "missing" : "arrived");
+    postDragRelease();
+  }
+}
+
+void OSXComputer::postDragRelease()
+{
+  // past the event tap, paired with the press the drag started from
+  CGEventRef current = CGEventCreate(nullptr);
+  const CGPoint at = CGEventGetLocation(current);
+  CFRelease(current);
+  if (CGEventRef up = CGEventCreateMouseEvent(nullptr, kCGEventLeftMouseUp, at, kCGMouseButtonLeft); up != nullptr) {
+    CGEventSetIntegerValueField(up, kCGMouseEventNumber, m_leftPressNumber);
+    CGEventSetIntegerValueField(up, kCGMouseEventClickState, 1);
+    CGEventPost(kCGSessionEventTap, up);
+    CFRelease(up);
+  }
+  LOG_INFO("released the drag of another computer's files at %.0f,%.0f", at.x, at.y);
 }
 
 std::string OSXComputer::getSecureInputApp() const

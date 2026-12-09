@@ -467,4 +467,24 @@ std::string Computer::getSecureInputApp() const
   return m_computer->getSecureInputApp();
 }
 
+bool Computer::getDraggedFiles(std::string &list) const
+{
+  return m_computer->getDraggedFiles(list);
+}
+
+void Computer::cancelFileDrag()
+{
+  m_computer->cancelFileDrag();
+}
+
+void Computer::startFileDrag(const std::string &list)
+{
+  m_computer->startFileDrag(list);
+}
+
+void Computer::finishFileDrag(const std::string &list)
+{
+  m_computer->finishFileDrag(list);
+}
+
 } // namespace deskflow

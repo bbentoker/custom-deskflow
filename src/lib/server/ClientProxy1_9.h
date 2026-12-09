@@ -22,6 +22,12 @@ public:
   ~ClientProxy1_9() override;
 
   void setClipboard(ClipboardID id, const IClipboard *clipboard) override;
+  bool canReceiveFileDrag() const override
+  {
+    return true;
+  }
+  void fileDragEntered(const std::string &list) override;
+  std::string fetchFileDrag(const std::string &list, std::function<void(const std::string &)> done) override;
 
 protected:
   bool parseMessage(const uint8_t *code) override;
@@ -29,4 +35,7 @@ protected:
 
 private:
   FileTransfer m_files;
+
+  // told when the files of the client's drag arrived, or that they never will
+  std::function<void(const std::string &)> m_dragDone;
 };

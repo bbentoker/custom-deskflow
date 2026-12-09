@@ -32,6 +32,10 @@
 #include "net/FingerprintDatabase.h"
 #include "widgets/StatusBar.h"
 
+#if defined(Q_OS_MACOS)
+#include "OSXFileDrag.h"
+#endif
+
 #include <QLocale>
 #include <QTimer>
 #include <QCheckBox>
@@ -294,6 +298,16 @@ void MainWindow::connectSlots()
         kAppName, tr("Copied files could not be received: %1").arg(reason), QSystemTrayIcon::Warning, 8000
     );
   });
+
+#if defined(Q_OS_MACOS)
+  connect(&m_coreProcess, &CoreProcess::fileDragRequested, this, [](const QStringList &paths, qint64 pressNumber) {
+    std::vector<std::string> list;
+    for (const auto &path : paths) {
+      list.push_back(path.toStdString());
+    }
+    deskflow::gui::startMacFileDrag(list, pressNumber);
+  });
+#endif
 
   connect(m_actionAbout, &QAction::triggered, this, &MainWindow::openAboutDialog);
   connect(m_actionMinimize, &QAction::triggered, this, &MainWindow::hide);

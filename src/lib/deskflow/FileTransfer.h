@@ -61,6 +61,12 @@ public:
   //! Serves \p list from now on, an empty list serves nothing
   void setOffer(const std::string &list);
 
+  //! Also serves \p list, the files of a drag that crossed to the peer, until the next drag
+  void setDragOffer(const std::string &list);
+
+  //! Where the files of the running fetch of \p list will be (FileList text), before they arrive
+  std::string plannedLocalList(const std::string &list) const;
+
   //! Fetches the files in the peer's \p list, replacing a fetch still running (which never calls back)
   void fetch(const std::string &list, FetchDone done);
 
@@ -144,6 +150,7 @@ private:
   std::filesystem::path m_stagingRoot;
   uint64_t m_limitBytes;
   std::string m_offer;
+  std::string m_dragOffer;
   uint32_t m_nextId = 1;
   Serve m_serve;
   Fetch m_fetch;

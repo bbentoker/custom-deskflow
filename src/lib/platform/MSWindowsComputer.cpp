@@ -31,6 +31,8 @@
 
 #include <Shlobj.h>
 #include <Wtsapi32.h>
+#include <filesystem>
+#include <fstream>
 #include <algorithm>
 #include <comutil.h>
 #include <string.h>
@@ -147,6 +149,10 @@ MSWindowsComputer::~MSWindowsComputer()
   if (m_clipboardReader.joinable()) {
     m_clipboardReader.join();
   }
+  if (m_dragHelper.joinable()) {
+    m_dragHelper.join();
+  }
+  stopEdgeHelper();
   if (m_isEnabled) {
     disable();
   }
@@ -967,6 +973,22 @@ bool MSWindowsComputer::onEvent(HWND, UINT msg, WPARAM wParam, LPARAM lParam, LR
     *result = 0;
     return true;
 
+  case kEdgeDragMessage: {
+    std::unique_ptr<std::string> list(reinterpret_cast<std::string *>(lParam));
+    if (m_fileDragHandler) {
+      m_fileDragHandler(*list);
+    }
+    *result = 0;
+    return true;
+  }
+
+  case kDragReadyMessage:
+    // the drag helper's window is under the cursor: the press lands on it and starts the drag
+    LOG_DEBUG("drag helper ready, pressing the left button on it");
+    fakeMouseButton(kButtonLeft, true);
+    *result = 0;
+    return true;
+
   case WM_DISPLAYCHANGE:
     return onDisplayChange();
 
@@ -1386,7 +1408,91 @@ void MSWindowsComputer::onClipboardChange()
 
 namespace {
 
-// the logged-in user's copied files, read by a short powershell run as that user; empty unless the core is the system
+// starts \p command as the logged-in user, or as this process when it is not the system (which may
+// not get the user's token); its output is readable from \p output
+bool startAsUser(std::wstring command, PROCESS_INFORMATION &process, HANDLE &output, HANDLE *input = nullptr)
+{
+  DWORD session = 0;
+  HANDLE userToken = nullptr;
+  const bool asUser =
+      ProcessIdToSessionId(GetCurrentProcessId(), &session) && WTSQueryUserToken(session, &userToken);
+
+  SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+  HANDLE readEnd = nullptr;
+  HANDLE writeEnd = nullptr;
+  if (!CreatePipe(&readEnd, &writeEnd, &inherit, 0)) {
+    if (userToken != nullptr) {
+      CloseHandle(userToken);
+    }
+    return false;
+  }
+  SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
+
+  // its input, kept open by this process: the helper ends when it closes
+  HANDLE inputRead = nullptr;
+  HANDLE inputWrite = nullptr;
+  if (input != nullptr) {
+    if (!CreatePipe(&inputRead, &inputWrite, &inherit, 0)) {
+      CloseHandle(readEnd);
+      CloseHandle(writeEnd);
+      if (userToken != nullptr) {
+        CloseHandle(userToken);
+      }
+      return false;
+    }
+    SetHandleInformation(inputWrite, HANDLE_FLAG_INHERIT, 0);
+  }
+
+  STARTUPINFOW startup{};
+  startup.cb = sizeof(startup);
+  startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+  startup.wShowWindow = SW_HIDE;
+  startup.hStdInput = inputRead;
+  startup.hStdOutput = writeEnd;
+  startup.hStdError = writeEnd;
+  startup.lpDesktop = const_cast<wchar_t *>(L"winsta0\\default");
+  process = {};
+  const bool started =
+      asUser ? CreateProcessAsUserW(
+                   userToken, nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr,
+                   &startup, &process
+               )
+             : CreateProcessW(
+                   nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+                   &process
+               );
+  const auto error = GetLastError();
+  CloseHandle(writeEnd);
+  if (inputRead != nullptr) {
+    CloseHandle(inputRead);
+  }
+  if (userToken != nullptr) {
+    CloseHandle(userToken);
+  }
+  if (!started) {
+    LOG_DEBUG("could not start %ls in the user's session, error %lu", command.c_str(), error);
+    CloseHandle(readEnd);
+    if (inputWrite != nullptr) {
+      CloseHandle(inputWrite);
+    }
+    return false;
+  }
+  output = readEnd;
+  if (input != nullptr) {
+    *input = inputWrite;
+  }
+  return true;
+}
+
+// the helper run as the user for clipboard files and drags, next to this program
+std::wstring userHelperPath()
+{
+  wchar_t self[MAX_PATH] = {};
+  GetModuleFileNameW(nullptr, self, MAX_PATH);
+  return (std::filesystem::path(self).parent_path() / L"deskflow-user-helper.exe").wstring();
+}
+
+// the logged-in user's copied files, read by the helper run as that user; empty unless the core is the system
 std::string readCopiedFilesAsUser()
 {
   DWORD session = 0;
@@ -1394,36 +1500,14 @@ std::string readCopiedFilesAsUser()
   if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) || !WTSQueryUserToken(session, &userToken)) {
     return {};
   }
-
-  SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-  HANDLE readEnd = nullptr;
-  HANDLE writeEnd = nullptr;
-  if (!CreatePipe(&readEnd, &writeEnd, &inherit, 0)) {
-    CloseHandle(userToken);
-    return {};
-  }
-  SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
-
-  STARTUPINFOW startup{};
-  startup.cb = sizeof(startup);
-  startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
-  startup.wShowWindow = SW_HIDE;
-  startup.hStdOutput = writeEnd;
-  startup.hStdError = writeEnd;
-  startup.lpDesktop = const_cast<wchar_t *>(L"winsta0\\default");
-  std::wstring command =
-      L"powershell.exe -NoProfile -NonInteractive -Sta -Command \"[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-      L"Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }\"";
-  PROCESS_INFORMATION process{};
-  const bool started = CreateProcessAsUserW(
-      userToken, nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup,
-      &process
-  );
-  CloseHandle(writeEnd);
   CloseHandle(userToken);
-  if (!started) {
-    LOG_DEBUG("could not ask the user's session for copied files, error %lu", GetLastError());
-    CloseHandle(readEnd);
+
+  // a native helper starts in a few milliseconds, where powershell took a second
+  const std::wstring command = L"\"" + userHelperPath() + L"\" files";
+  const auto started = GetTickCount64();
+  PROCESS_INFORMATION process{};
+  HANDLE readEnd = nullptr;
+  if (!startAsUser(command, process, readEnd)) {
     return {};
   }
 
@@ -1447,11 +1531,152 @@ std::string readCopiedFilesAsUser()
     }
     paths.push_back(std::move(line));
   }
-  LOG_DEBUG("user's session has %zu copied files", paths.size());
+  LOG_DEBUG("user's session has %zu copied files (read in %llu ms)", paths.size(), GetTickCount64() - started);
   return deskflow::filelist::encode(paths);
 }
 
 } // namespace
+
+void MSWindowsComputer::startFileDrag(const std::string &list)
+{
+  if (m_dragHelper.joinable()) {
+    m_dragHelper.join();
+  }
+  m_dragListFile = deskflow::filelist::stagingRoot() / "drag.txt";
+  finishFileDrag(list);
+
+  // the helper puts a window under the cursor and says "ready"; the press, posted back to this
+  // thread, lands on that window, which then starts the drag as the user
+  LOG_INFO("starting a drag of %zu files", deskflow::filelist::decode(list).size());
+  const auto command = L"\"" + userHelperPath() + L"\" drag \"" + m_dragListFile.wstring() + L"\"";
+  m_dragHelper = std::thread([command, window = m_window] {
+    PROCESS_INFORMATION process{};
+    HANDLE output = nullptr;
+    if (!startAsUser(command, process, output)) {
+      LOG_WARN("cannot start the drag helper");
+      return;
+    }
+    std::string said;
+    char buffer[256];
+    DWORD read = 0;
+    while (said.find("ready") == std::string::npos && ReadFile(output, buffer, sizeof(buffer), &read, nullptr) &&
+           read > 0) {
+      said.append(buffer, read);
+    }
+    if (said.find("ready") != std::string::npos) {
+      PostMessage(window, kDragReadyMessage, 0, 0);
+    } else {
+      LOG_WARN("drag helper ended before it was ready: %s", said.c_str());
+    }
+    CloseHandle(output);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+  });
+}
+
+void MSWindowsComputer::setFileDragHandler(FileDragHandler handler)
+{
+  m_fileDragHandler = std::move(handler);
+  if (m_fileDragHandler && !m_isPrimary) {
+    startEdgeHelper();
+  } else {
+    stopEdgeHelper();
+  }
+}
+
+void MSWindowsComputer::startEdgeHelper()
+{
+  stopEdgeHelper();
+  PROCESS_INFORMATION process{};
+  HANDLE output = nullptr;
+  if (!startAsUser(L"\"" + userHelperPath() + L"\" edge", process, output, &m_edgeInput)) {
+    LOG_WARN("cannot start the helper that catches drags at the screen edge");
+    return;
+  }
+  CloseHandle(process.hThread);
+  m_edgeProcess = process.hProcess;
+  LOG_DEBUG("catching drags of files at the screen edge");
+
+  // each line it prints is posted to this thread, which tells the server
+  m_edgeReader = std::thread([output, window = m_window] {
+    std::string pending;
+    char buffer[4096];
+    DWORD read = 0;
+    while (ReadFile(output, buffer, sizeof(buffer), &read, nullptr) && read > 0) {
+      pending.append(buffer, read);
+      for (auto end = pending.find('\n'); end != std::string::npos; end = pending.find('\n')) {
+        auto line = pending.substr(0, end);
+        pending.erase(0, end + 1);
+        if (!line.empty() && line.back() == '\r') {
+          line.pop_back();
+        }
+        std::vector<std::string> paths;
+        if (line.rfind("files\t", 0) == 0) {
+          for (size_t start = 6; start <= line.size();) {
+            auto tab = line.find('\t', start);
+            if (tab == std::string::npos) {
+              tab = line.size();
+            }
+            if (tab > start) {
+              paths.push_back(line.substr(start, tab - start));
+            }
+            start = tab + 1;
+          }
+        } else if (line.rfind("log ", 0) == 0) {
+          LOG_DEBUG("edge helper: %s", line.c_str() + 4);
+          continue;
+        } else if (line != "nofiles") {
+          continue; // "ready" and the like
+        }
+        auto *list = new std::string(deskflow::filelist::encode(paths));
+        if (!PostMessage(window, kEdgeDragMessage, 0, reinterpret_cast<LPARAM>(list))) {
+          delete list;
+        }
+      }
+    }
+    CloseHandle(output);
+  });
+}
+
+void MSWindowsComputer::stopEdgeHelper()
+{
+  if (m_edgeInput != nullptr) {
+    CloseHandle(m_edgeInput); // the helper ends when its input closes
+    m_edgeInput = nullptr;
+  }
+  if (m_edgeProcess != nullptr) {
+    if (WaitForSingleObject(m_edgeProcess, 2000) != WAIT_OBJECT_0) {
+      TerminateProcess(m_edgeProcess, 0);
+    }
+    CloseHandle(m_edgeProcess);
+    m_edgeProcess = nullptr;
+  }
+  if (m_edgeReader.joinable()) {
+    m_edgeReader.join();
+  }
+}
+
+void MSWindowsComputer::finishFileDrag(const std::string &list)
+{
+  if (m_dragListFile.empty()) {
+    return;
+  }
+  // written whole then moved into place, so the helper never reads half a list
+  std::error_code ec;
+  std::filesystem::create_directories(m_dragListFile.parent_path(), ec);
+  auto partial = m_dragListFile;
+  partial += ".part";
+  {
+    std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+    out << list;
+  }
+  std::filesystem::rename(partial, m_dragListFile, ec);
+  if (ec) {
+    LOG_WARN("cannot write the dragged files list: %s", ec.message().c_str());
+  } else {
+    LOG_DEBUG("dragged files list has %zu paths", deskflow::filelist::decode(list).size());
+  }
+}
 
 void MSWindowsComputer::startClipboardRead()
 {

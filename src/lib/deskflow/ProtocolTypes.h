@@ -1178,6 +1178,21 @@ extern const char *const kMsgDFileDone;
 extern const char *const kMsgDFileError;
 extern const char *const kMsgDFileCancel;
 
+/**
+ * @brief File drag message (fork, protocol 1.9)
+ *
+ * Server to client, "DFDG" list: a drag of these files (FileList text) crossed onto the client
+ * with the left button held. The client fetches them with DFRQ and starts a drag of its own; the
+ * drop happens when the left button is released there.
+ *
+ * Client to server, "DFDG" list: a drag of these files reached the client's screen edge (an empty
+ * list: it went away). The cursor may then leave the client with the button held; the server
+ * fetches the files and starts a drag of its own, and the client drops its drag on nothing.
+ *
+ * @since Protocol version 1.9
+ */
+extern const char *const kMsgDFileDrag;
+
 /** @} */ // end of protocol_system group
 
 /** @} */ // end of protocol_data group

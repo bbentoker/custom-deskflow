@@ -8,6 +8,8 @@
 
 #include "server/Server.h"
 
+#include <utility>
+
 #include "base/IEventQueue.h"
 #include "base/Log.h"
 #include "deskflow/AppUtil.h"
@@ -209,6 +211,20 @@ size_t Server::getMaximumClipboardSizeBytes() const
   return m_maximumClipboardSize * 1024;
 }
 
+void Server::clientFileDragAtEdge(BaseClientProxy *client, const std::string &list)
+{
+  if (list.empty()) {
+    if (m_edgeDragClient == client) {
+      m_edgeDragClient = nullptr;
+      m_edgeDragFiles.clear();
+    }
+    return;
+  }
+  LOG_DEBUG("\"%s\" holds a drag of files at its edge", getName(client).c_str());
+  m_edgeDragClient = client;
+  m_edgeDragFiles = list;
+}
+
 bool Server::isClipboardOwnedByPrimary(ClipboardID id) const
 {
   return id < kClipboardEnd && m_clipboards[id].m_clipboardOwner == getName(m_primaryClient);
@@ -375,6 +391,21 @@ bool Server::isLockedToComputerServer() const
   return m_lockedToComputer;
 }
 
+bool Server::isLockedOnClient() const
+{
+  if (m_disableLockToComputer) {
+    return false;
+  }
+  if (isLockedToComputerServer()) {
+    return true;
+  }
+  if (m_heldButtons != 0) {
+    LOG_DEBUG("locked by a button held on the client");
+    return true;
+  }
+  return false;
+}
+
 bool Server::isLockedToComputer() const
 {
   if (m_disableLockToComputer) {
@@ -465,6 +496,8 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
   // since that's a waste of time we skip that and just warp the
   // mouse.
   if (m_active != dst) {
+    BaseClientProxy *from = m_active;
+
     // leave active computer
     if (!m_active->leave()) {
       // cannot leave computer
@@ -496,6 +529,28 @@ void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool for
 
     // enter new computer
     m_active->enter(x, y, m_seqNum, m_primaryClient->getToggleMask(), forScreensaver);
+
+    // a file drag crossed with the cursor: the client takes it over, the primary drops its own
+    if (!m_dragFiles.empty() && m_active != m_primaryClient) {
+      m_active->fileDragEntered(m_dragFiles);
+      m_primaryClient->cancelFileDrag();
+    }
+    m_dragFiles.clear();
+
+    // a client's drag crossed onto the primary: fetch its files and drag them here
+    if (m_dragToPrimary && m_active == m_primaryClient && from == m_edgeDragClient) {
+      const auto files = std::exchange(m_edgeDragFiles, {});
+      m_edgeDragClient = nullptr;
+      const auto planned = from->fetchFileDrag(files, [this](const std::string &local) {
+        if (m_primaryClient != nullptr) {
+          m_primaryClient->finishFileDrag(local);
+        }
+      });
+      if (!planned.empty()) {
+        m_primaryClient->startFileDrag(planned);
+      }
+    }
+    m_dragToPrimary = false;
 
     if (m_enableClipboard) {
       syncClipboardsWhenMouseIdle();
@@ -851,8 +906,26 @@ bool Server::isSwitchOkay(
     }
   }
 
+  // a client's drag of files at its edge may cross onto the primary, though the button is held
+  m_dragToPrimary = false;
+  if (!preventSwitch && m_active != m_primaryClient && newComputer == m_primaryClient &&
+      m_edgeDragClient == m_active && !m_edgeDragFiles.empty()) {
+    LOG_INFO("file drag crosses from \"%s\"", getName(m_active).c_str());
+    m_dragToPrimary = true;
+    return true;
+  }
+
+  // a drag of files may cross onto a client that can take it, though the button is held
+  m_dragFiles.clear();
+  if (!preventSwitch && m_active == m_primaryClient && newComputer->canReceiveFileDrag() &&
+      m_primaryClient->getDraggedFiles(m_dragFiles)) {
+    LOG_INFO("file drag crosses to \"%s\"", getName(newComputer).c_str());
+    return true;
+  }
+  m_dragFiles.clear();
+
   // ignore if mouse is locked to computer and don't try to switch later
-  if (!preventSwitch && isLockedToComputer()) {
+  if (!preventSwitch && (m_active == m_primaryClient ? isLockedToComputer() : isLockedOnClient())) {
     LOG_VERBOSE("locked to computer");
     preventSwitch = true;
     stopSwitch();
@@ -1742,6 +1815,9 @@ void Server::onMouseDown(ButtonID id)
   assert(m_active != nullptr);
   m_gestureTaskViewOpen = false;
   syncClipboardsBeforeInput();
+  if (id < 32) {
+    m_heldButtons |= 1u << id;
+  }
 
   // relay
   m_active->mouseDown(id);
@@ -1752,6 +1828,10 @@ void Server::onMouseUp(ButtonID id)
   LOG_VERBOSE("onMouseUp id=%d", id);
   m_sinceMouseActivity.start();
   assert(m_active != nullptr);
+
+  if (id < 32) {
+    m_heldButtons &= ~(1u << id);
+  }
 
   // relay
   m_active->mouseUp(id);
@@ -2088,6 +2168,11 @@ bool Server::removeClient(BaseClientProxy *client)
   m_events->removeHandler(ComputerShapeChanged, client->getEventTarget());
   m_events->removeHandler(ClipboardGrabbed, client->getEventTarget());
   m_events->removeHandler(ClipboardChanged, client->getEventTarget());
+
+  if (m_edgeDragClient == client) {
+    m_edgeDragClient = nullptr;
+    m_edgeDragFiles.clear();
+  }
 
   // remove from list
   m_clients.erase(getName(client));

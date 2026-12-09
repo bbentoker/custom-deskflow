@@ -50,3 +50,4 @@ endif()
 add_subdirectory(deskflow-core)
 add_subdirectory(deskflow-daemon) #Only used on windows
 add_subdirectory(deskflow-gui)
+add_subdirectory(deskflow-user-helper) #Only used on windows

@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "deskflow/IClient.h"
 
 namespace deskflow {
@@ -84,6 +86,29 @@ public:
   virtual void sendDragInfo(uint32_t fileCount, const char *info, size_t size) = 0;
   virtual void fileChunkSending(uint8_t mark, char *data, size_t dataSize) = 0;
   virtual std::string getSecureInputApp() const = 0;
+
+  //! True when a file drag may cross onto this client (fork, protocol 1.9)
+  virtual bool canReceiveFileDrag() const
+  {
+    return false;
+  }
+
+  //! A drag of the files in \p list (FileList text) crossed onto this client with the left button held
+  virtual void fileDragEntered(const std::string &list)
+  {
+    (void)list;
+  }
+
+  //! Fetches the files of this client's drag in \p list, returns where they will be (FileList text)
+  /*!
+  \p done is called with the paths they are at, or an empty list when they did not come.
+  */
+  virtual std::string fetchFileDrag(const std::string &list, std::function<void(const std::string &)> done)
+  {
+    (void)list;
+    done({});
+    return {};
+  }
   virtual void secureInputNotification(const std::string &app) const = 0;
   std::string getName() const override;
   virtual deskflow::IStream *getStream() const = 0;

@@ -249,6 +249,16 @@ bool Client::leave()
   return true;
 }
 
+void Client::startFileDrag(const std::string &list)
+{
+  m_computer->startFileDrag(list);
+}
+
+void Client::finishFileDrag(const std::string &list)
+{
+  m_computer->finishFileDrag(list);
+}
+
 void Client::setClipboard(ClipboardID id, const IClipboard *clipboard)
 {
   m_computer->setClipboard(id, clipboard);
@@ -503,6 +513,11 @@ bool Client::setupComputer(int16_t protocolMinor)
     m_events->addHandler(EventTypes::ClipboardGrabbed, getEventTarget(), [this](const auto &e) {
       handleClipboardGrabbed(e);
     });
+    m_computer->getPlatformComputer()->setFileDragHandler([this](const std::string &list) {
+      if (m_server != nullptr) {
+        m_server->onFileDragAtEdge(list);
+      }
+    });
   }
   return m_server != nullptr;
 }
@@ -555,6 +570,7 @@ void Client::cleanupComputer()
     }
     m_events->removeHandler(EventTypes::ComputerShapeChanged, getEventTarget());
     m_events->removeHandler(EventTypes::ClipboardGrabbed, getEventTarget());
+    m_computer->getPlatformComputer()->setFileDragHandler({});
     delete m_server;
     m_server = nullptr;
   }
