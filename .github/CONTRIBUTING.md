@@ -1,13 +1,25 @@
-# Contributing to Deskflow
+# Contributing to Custom Deskflow
 
-Thanks for your interest in contributing to Deskflow! We welcome all kinds of contributions — bug reports, feature suggestions, documentation improvements, and code.
+Custom Deskflow is an unofficial, personal fork of [Deskflow](https://github.com/deskflow/deskflow). It is maintained in spare time, so replies can be slow.
 
-## Read the Full Guidelines
+## Where to report a problem
 
-To keep this repository clean and contribution-friendly, we've outlined our full contributing guidelines on the Deskflow Wiki:
+- **The problem is in a feature this fork adds** (trackpad gestures, smooth scrolling, the faster clipboard, copying or dragging files, reconnecting on a new address): open an issue here.
+- **The problem also happens with the official Deskflow:** report it to [Deskflow](https://github.com/deskflow/deskflow/issues), not here, and do not mention this fork there unless it matters.
+- **Not sure:** open an issue here and say so.
 
-👉 [How to Contribute to Deskflow](https://github.com/deskflow/deskflow/wiki/Contributing)
+## Before opening an issue
 
-Please take a moment to read through the page before opening an issue or submitting a pull request.
+1. Check the [known limits](../README.md#known-limits) in the readme.
+2. Search the existing issues.
+3. Have the logs ready (paths are in the bug report form).
 
-Thanks again for helping make Deskflow better!
+## Pull requests
+
+Pull requests are welcome, especially small ones that do one thing.
+
+- Explain what changes and why.
+- Say how you tested it, and on which computers (operating system, server or client).
+- Keep the code style of the files you touch; `clang-format` settings are in the repository.
+
+By contributing you agree that your work is licensed under the project's license, GPL-2.0-only with the OpenSSL exception.

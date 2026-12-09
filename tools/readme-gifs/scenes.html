@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<!--
+  Custom Deskflow: animated scenes for the README GIFs.
+  A frame is drawn by renderFrame(scene, seconds); render.mjs steps through it and ffmpeg makes the GIFs.
+  Windows monitor on the left, MacBook on the right. Dark studio look, flat shapes, no logos.
+  SPDX-FileCopyrightText: (C) 2026 Custom Deskflow contributors
+  SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #0e1014; overflow: hidden; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<svg id="stage" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// ---------- palette ----------
+const C = {
+  bg: '#0e1014', bgGlow: '#191d24',
+  bezel: '#1b1e24', body: '#2b2f36', bodyEdge: '#363b43', deck: '#30343b', pad: '#262a30', key: '#272b31',
+  winWall: '#17202b', winWall2: '#1e1a29', winBar: '#0f141a', winWindow: '#212831', winTitle: '#29313b', winRow: '#2c343e',
+  macWall: '#211d2a', macBar: '#16131c', macWindow: '#25222c', macSide: '#1f1c25', macDock: '#2d2935',
+  text: '#c9ced6', muted: '#7d8590', faint: '#4d545e',
+  accent: '#7aa2c8', accentDim: '#3b5168', ok: '#8fb39a', warm: '#c8a27a', page: '#cfd6de',
+};
+const FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', sans-serif";
+const MONO = "'SF Mono', Menlo, Consolas, monospace";
+
+// ---------- geometry ----------
+// the camera looks down a little on a desk: its top is seen from above, the screens lean back
+const DESK = { back: 430, front: 604, face: 613 };
+const STAND_Y = 500;   // where the monitor's foot stands on the desk
+const TOWER_Y = 516;   // where the tower stands, beside the monitor
+const W = { x: 178, y: 112, w: 556, h: 300 };  // Windows monitor screen, leaning back a little
+const M = { x: 784, y: 241, w: 420, h: 212 };  // MacBook screen, the lid leaning back
+const MAC = { cx: 994, hinge: 464, front: 584, bottom: 592 }; // MacBook lying on the desk; the base is ~1.7 % of its width thick, as on a MacBook Air
+const PAD = { cx: 994, top: 525, bottom: 577, halfTop: 104, halfBottom: 114 }; // MacBook trackpad, large as on a MacBook Air
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const easeOut = k => 1 - Math.pow(1 - k, 3);
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const fade = (t, inA, inB, outA = Infinity, outB = Infinity) => Math.min(ease(seg(t, inA, inB)), 1 - ease(seg(t, outA, outB)));
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function text(x, y, s, size, fill, opts = {}) {
+  return `<text x="${x}" y="${y}" font-family="${opts.mono ? MONO : FONT}" font-size="${size}" fill="${fill}"
+    font-weight="${opts.weight || 400}" text-anchor="${opts.anchor || 'start'}" opacity="${opts.opacity ?? 1}"
+    letter-spacing="${opts.spacing || 0}">${esc(s)}</text>`;
+}
+
+// a path of points [{t, x, y}]. The cursor eases out of one stop and into the next. Points marked
+// pass: true are moved through at full speed: a screen edge, where the cursor jumps to the other
+// screen (two pass points at the same time) and keeps going, as it does with Deskflow.
+function along(path, t) {
+  if (t <= path[0].t) return path[0];
+  let s = 0;
+  for (let e = 1; e < path.length; e++) {
+    if (path[e].pass) continue;
+    if (t <= path[e].t) return run(path, s, e, t);
+    s = e;
+  }
+  return path[path.length - 1];
+}
+
+// the position at time t on the run from stop s to stop e, eased once over its whole length
+function run(path, s, e, t) {
+  const a = path[s], b = path[e];
+  const k = ease(clamp((t - a.t) / (b.t - a.t)));
+  const legs = [];
+  let total = 0;
+  for (let i = s + 1; i <= e; i++) {
+    const p = path[i - 1], q = path[i];
+    const jump = p.pass && q.pass && p.t === q.t;
+    const len = jump ? 0 : Math.hypot(q.x - p.x, q.y - p.y);
+    legs.push(len);
+    total += len;
+  }
+  let d = k * total;
+  for (let i = s + 1; i <= e; i++) {
+    const len = legs[i - s - 1];
+    if (len > 0 && d <= len) {
+      const f = d / len;
+      return { x: lerp(path[i - 1].x, path[i].x, f), y: lerp(path[i - 1].y, path[i].y, f) };
+    }
+    d -= len;
+  }
+  return b;
+}
+
+// a closed shape through four corners [[x, y], ...] (clockwise from top left), each corner rounded
+// by [along the top/bottom edge, along the side]; flattened radii give corners seen in perspective
+function rounded(pts, radii) {
+  const n = pts.length, cut = (a, b, d) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [a[0] + (b[0] - a[0]) * d / len, a[1] + (b[1] - a[1]) * d / len];
+  };
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i + n - 1) % n], cur = pts[i], next = pts[(i + 1) % n];
+    const [rh, rv] = radii[i];
+    const horizontalIn = Math.abs(prev[1] - cur[1]) < Math.abs(prev[0] - cur[0]);
+    const a = cut(cur, prev, horizontalIn ? rh : rv), b = cut(cur, next, horizontalIn ? rv : rh);
+    d += `${i ? 'L' : 'M'} ${a[0].toFixed(1)} ${a[1].toFixed(1)} Q ${cur[0]} ${cur[1]} ${b[0].toFixed(1)} ${b[1].toFixed(1)} `;
+  }
+  return d + 'Z';
+}
+
+// ---------- pieces ----------
+function background() {
+  return `<defs>
+      <radialGradient id="glow" cx="50%" cy="42%" r="70%">
+        <stop offset="0" stop-color="${C.bgGlow}"/><stop offset="1" stop-color="${C.bg}"/>
+      </radialGradient>
+      <clipPath id="winClip"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" rx="3"/></clipPath>
+      <clipPath id="macClip"><path d="${rounded([[M.x, M.y], [M.x + M.w, M.y], [M.x + M.w, M.y + M.h], [M.x, M.y + M.h]], [[7, 7], [7, 7], [1, 1], [1, 1]])}"/></clipPath>
+      <linearGradient id="winWallG" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#1b2633"/><stop offset="1" stop-color="#141b24"/>
+      </linearGradient>
+      <linearGradient id="winWall2G" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#231d30"/><stop offset="1" stop-color="#17141f"/>
+      </linearGradient>
+      <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#2a2e34"/><stop offset="0.5" stop-color="#3a3f46"/><stop offset="1" stop-color="#2a2e34"/>
+      </linearGradient>
+      <linearGradient id="towerG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#202329"/><stop offset="1" stop-color="#17191d"/>
+      </linearGradient>
+      <linearGradient id="deckG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#3b3f46"/><stop offset="1" stop-color="#4b5058"/>
+      </linearGradient>
+      <filter id="shadowSoft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+      <filter id="shadowContact" x="-10%" y="-100%" width="120%" height="300%"><feGaussianBlur stdDeviation="1.2"/></filter>
+      <linearGradient id="deskTop" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#121519"/><stop offset="1" stop-color="#1a1e24"/>
+      </linearGradient>
+      <linearGradient id="macWallG" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#2a2433"/><stop offset="1" stop-color="#1a1721"/>
+      </linearGradient>
+    </defs>
+    <rect width="1280" height="720" fill="url(#glow)"/>
+    <path d="M 40 ${DESK.back} L 1240 ${DESK.back} L 1280 ${DESK.front} L 0 ${DESK.front} Z" fill="url(#deskTop)"/>
+    <line x1="40" y1="${DESK.back}" x2="1240" y2="${DESK.back}" stroke="#20242b" stroke-width="1"/>
+    <rect x="0" y="${DESK.front}" width="1280" height="${DESK.face - DESK.front}" fill="#0b0d10"/>
+    <line x1="0" y1="${DESK.front}" x2="1280" y2="${DESK.front}" stroke="#262b32" stroke-width="1"/>
+    <rect x="0" y="${DESK.face}" width="1280" height="${720 - DESK.face}" fill="#0a0b0e"/>`;
+}
+
+function monitor() {
+  const b = 10, chin = 16;
+  const neckTop = W.y + W.h + chin;
+  const cx = W.x + W.w / 2;
+  return `<ellipse cx="${cx}" cy="${STAND_Y + 2}" rx="100" ry="13" fill="#000" opacity="0.55" filter="url(#shadowSoft)"/>
+    <ellipse cx="${cx}" cy="${STAND_Y + 1}" rx="95" ry="11.5" fill="#000" opacity="0.6" filter="url(#shadowContact)"/>
+    <ellipse cx="${cx}" cy="${STAND_Y}" rx="96" ry="12" fill="url(#metal)"/>
+    <rect x="${cx - 18}" y="${neckTop - 4}" width="36" height="${STAND_Y - neckTop}" fill="url(#metal)"/>
+    <rect x="${W.x - b + 3}" y="${W.y - b - 4}" width="${W.w + 2 * b - 6}" height="6" rx="3" fill="#262a31"/>
+    <rect x="${W.x - b}" y="${W.y - b}" width="${W.w + 2 * b}" height="${W.h + b + chin}" rx="9" fill="#14171b" stroke="#2c3038" stroke-width="1"/>
+    <rect x="${W.x - b + 1}" y="${W.y + W.h + 2}" width="${W.w + 2 * b - 2}" height="${chin - 3}" rx="0" fill="#191c21"/>
+    <circle cx="${W.x + W.w - 6}" cy="${W.y + W.h + chin / 2 + 1}" r="1.6" fill="${C.accent}" opacity="0.7"/>`;
+}
+
+// the Windows PC itself: a tower left of the monitor, its cable running behind to the monitor
+function tower() {
+  const x = 40, w = 98, h = 222, y = TOWER_Y - h;
+  const vents = [];
+  for (let i = 0; i < 9; i++) vents.push(`<rect x="${x + 22}" y="${y + 70 + i * 13}" width="${w - 44}" height="3" rx="1.5" fill="#101215"/>`);
+  const cx = W.x + W.w / 2;
+  return `<line x1="${x + w - 4}" y1="${TOWER_Y - 3}" x2="${cx - 86}" y2="${STAND_Y + 1}" stroke="#262a31" stroke-width="3" stroke-linecap="round"/>
+    <path d="M ${x - 2} ${TOWER_Y + 1} L ${x + w + 2} ${TOWER_Y + 1} L ${x + w - 8} ${TOWER_Y - 11} L ${x + 8} ${TOWER_Y - 11} Z" fill="#000" opacity="0.6" filter="url(#shadowSoft)"/>
+    <rect x="${x + 1}" y="${TOWER_Y - 2}" width="${w - 2}" height="3" fill="#000" opacity="0.7" filter="url(#shadowContact)"/>
+    <path d="M ${x + 4} ${y + 2} L ${x + w - 4} ${y + 2} L ${x + w - 12} ${y - 9} L ${x + 12} ${y - 9} Z" fill="#2a2e35" stroke="#30353d" stroke-width="1" stroke-linejoin="round"/>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="url(#towerG)" stroke="#2c3038" stroke-width="1"/>
+    <rect x="${x + 10}" y="${y + 10}" width="${w - 20}" height="${h - 20}" rx="5" fill="none" stroke="#262a31" stroke-width="1"/>
+    ${vents.join('')}
+    <circle cx="${x + w / 2}" cy="${y + 34}" r="8" fill="#15181c" stroke="#30353d"/>
+    <circle cx="${x + w / 2}" cy="${y + 34}" r="12" fill="${C.accent}" opacity="0.08"/>
+    <circle cx="${x + w / 2}" cy="${y + 34}" r="2.6" fill="${C.accent}" opacity="0.9"/>
+    <rect x="${x + 6}" y="${TOWER_Y - 3}" width="16" height="3" fill="#0b0d10"/><rect x="${x + w - 22}" y="${TOWER_Y - 3}" width="16" height="3" fill="#0b0d10"/>`;
+}
+
+// x of the deck's left and right side at height y (the deck widens towards the viewer)
+// how much wider the deck looks at height y than at the hinge
+function deckScale(y) {
+  return lerp(1, 1.07, (y - MAC.hinge) / (MAC.front - MAC.hinge));
+}
+
+function deckSide(y, inset = 0) {
+  // at the hinge the deck is exactly as wide as the lid; it widens a little towards the viewer
+  const lidHalf = M.w / 2 + 9 + 2.5;
+  const half = lidHalf * deckScale(y) - inset; // keys and trackpad keep the deck's edges parallel
+  return [MAC.cx - half, MAC.cx + half];
+}
+
+// the trackpad, about 46 % of the deck's width, its sides parallel to the deck's
+PAD.halfTop = 104;
+PAD.halfBottom = PAD.halfTop + (deckSide(PAD.bottom)[1] - deckSide(PAD.top)[1]);
+
+function macbook(fingersSvg) {
+  const b = 9;
+  // the lid: thin black bezel, a slim aluminium edge, a camera dot
+  const lx = M.x - b - 2.5, ly = M.y - b - 2.5, lw = M.w + 2 * b + 5, lh = M.h + 2 * b + 4;
+  const lid = `<path d="${rounded([[lx, ly], [lx + lw, ly], [lx + lw, ly + lh], [lx, ly + lh]], [[17, 15], [17, 15], [3, 2], [3, 2]])}" fill="#5b6068"/>
+    <path d="${rounded([[M.x - b, M.y - b], [M.x + M.w + b, M.y - b], [M.x + M.w + b, M.y + M.h + b], [M.x - b, M.y + M.h + b]], [[14, 12], [14, 12], [2, 1.5], [2, 1.5]])}" fill="#0b0c0e"/>
+    <circle cx="${M.x + M.w / 2}" cy="${M.y - b / 2 - 0.5}" r="1.4" fill="#262a30"/>`;
+  // keys: five rows in perspective, the bottom one with a wide space bar
+  const keys = [];
+  for (let r = 0; r < 5; r++) {
+    const y = MAC.hinge + 9 + r * 9.4, hgt = 6.8 + r * 0.25;
+    const [l, rr] = deckSide(y, 22);
+    const n = 14, gap = 2.2, kw = (rr - l - gap * (n - 1)) / n;
+    if (r === 4) {
+      const side = 3;
+      for (let i = 0; i < side; i++) keys.push(`<rect x="${l + i * (kw + gap)}" y="${y}" width="${kw}" height="${hgt}" rx="1.6" fill="#1b1e22"/>`);
+      keys.push(`<rect x="${l + side * (kw + gap)}" y="${y}" width="${(kw + gap) * (n - 2 * side) - gap}" height="${hgt}" rx="1.6" fill="#1b1e22"/>`);
+      for (let i = n - side; i < n; i++) keys.push(`<rect x="${l + i * (kw + gap)}" y="${y}" width="${kw}" height="${hgt}" rx="1.6" fill="#1b1e22"/>`);
+    } else {
+      for (let i = 0; i < n; i++) keys.push(`<rect x="${l + i * (kw + gap)}" y="${y}" width="${kw}" height="${hgt}" rx="1.6" fill="#1b1e22"/>`);
+    }
+  }
+  const [tl, tr] = deckSide(MAC.hinge), [bl, br] = deckSide(MAC.front);
+  const p = PAD;
+  const B = MAC.bottom;
+  const deck = `<path d="M ${tl - 2} ${MAC.hinge + 2} L ${tr + 2} ${MAC.hinge + 2} L ${br + 4} ${B + 2} L ${bl - 4} ${B + 2} Z" fill="#000" opacity="0.55" filter="url(#shadowSoft)"/>
+    <path d="M ${bl + 4} ${B - 1} L ${br - 4} ${B - 1} L ${br - 6} ${B + 1.5} L ${bl + 6} ${B + 1.5} Z" fill="#000" opacity="0.75" filter="url(#shadowContact)"/>
+    ${(() => {
+      const outline = rounded([[tl, MAC.hinge], [tr, MAC.hinge], [br, MAC.front], [bl, MAC.front]], [[10, 4], [10, 4], [24, 9], [24, 9]]);
+      const depth = B - MAC.front;
+      let edge = '';
+      for (let i = depth; i >= 1; i--) edge += `<path d="${outline}" transform="translate(0 ${i})" fill="${i > depth - 2 ? '#25282d' : '#2f3339'}"/>`;
+      return edge;
+    })()}
+    <path d="M ${MAC.cx - 30} ${MAC.front + 0.5} Q ${MAC.cx} ${MAC.front + 3.5} ${MAC.cx + 30} ${MAC.front + 0.5} Z" fill="#22252a"/>
+    <path d="${rounded([[tl, MAC.hinge], [tr, MAC.hinge], [br, MAC.front], [bl, MAC.front]], [[10, 4], [10, 4], [24, 9], [24, 9]])}" fill="url(#deckG)"/>
+    <path d="${rounded([[tl, MAC.hinge], [tr, MAC.hinge], [br, MAC.front], [bl, MAC.front]], [[10, 4], [10, 4], [24, 9], [24, 9]])}" fill="none" stroke="#6a7079" stroke-width="1"/>
+    <rect x="${tl + 6}" y="${MAC.hinge - 6}" width="${tr - tl - 12}" height="7" rx="3" fill="#1d2025"/>
+    ${keys.join('')}
+    <path d="${rounded([[p.cx - p.halfTop, p.top], [p.cx + p.halfTop, p.top], [p.cx + p.halfBottom, p.bottom], [p.cx - p.halfBottom, p.bottom]], [[7, 3], [7, 3], [9, 4], [9, 4]])}"
+      fill="#50555d" stroke="#646a73" stroke-width="0.8"/>`;
+  return deck + lid + (fingersSvg || '');
+}
+
+// the two computers' names, and the network between them; a light travels along it when something crosses
+function network(t, pulses = []) {
+  const x1 = 146, x2 = 752, y = 590;
+  let dots = '';
+  for (const pl of pulses) {
+    const k = seg(t, pl.t, pl.t + 0.7);
+    if (k <= 0 || k >= 1) continue;
+    const e = ease(k), x = pl.to === 'win' ? lerp(x2, x1, e) : lerp(x1, x2, e);
+    const o = Math.sin(Math.PI * k);
+    dots += `<circle cx="${x}" cy="${y}" r="7" fill="${C.accent}" opacity="${0.18 * o}"/><circle cx="${x}" cy="${y}" r="2.8" fill="${C.accent}" opacity="${o}"/>`;
+  }
+  return `
+    ${text((40 + W.x + W.w) / 2 + 30, 634, 'WINDOWS PC', 10, C.muted, { anchor: 'middle', mono: true, spacing: 1.5 })}
+    ${text(MAC.cx, 634, 'MACBOOK', 10, C.muted, { anchor: 'middle', mono: true, spacing: 1.5 })}`;
+}
+
+function devices(t, pulses, fingersSvg) {
+  return background() + tower() + monitor() + macbook(fingersSvg) + network(t, pulses);
+}
+
+// dots on the trackpad: n fingers at offset (dx, dy) in trackpad units, with a short trail
+function fingers(n, dx, dy, opacity, trail = 0) {
+  if (opacity <= 0) return '';
+  const out = [];
+  const spread = n === 4 ? [-27, -9, 9, 27] : n === 2 ? [-8, 8] : [0];
+  for (const s of spread) {
+    const x = PAD.cx + s + dx, y = (PAD.top + PAD.bottom) / 2 + dy;
+    if (trail > 0.02) {
+      out.push(`<line x1="${x - dx * trail}" y1="${y - dy * trail}" x2="${x}" y2="${y}" stroke="${C.accent}" stroke-width="5" stroke-linecap="round" opacity="${0.25 * opacity}"/>`);
+    }
+    out.push(`<circle cx="${x}" cy="${y}" r="4.6" fill="${C.accent}" opacity="${0.9 * opacity}"/>`);
+  }
+  return out.join('');
+}
+
+function cursor(x, y, pressed = false, opacity = 1) {
+  if (opacity <= 0) return '';
+  const s = pressed ? 0.88 : 1;
+  return `<g transform="translate(${x} ${y}) scale(${s})" opacity="${opacity}">
+    <path d="M0 0 L0 19 L4.6 14.6 L8 22 L11 20.6 L7.7 13.4 L14 13.4 Z" fill="#eef1f4" stroke="#0a0c0f" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>`;
+}
+
+function fileIcon(x, y, label, opts = {}) {
+  const s = opts.scale ?? 1, o = opts.opacity ?? 1, band = opts.band || C.accent;
+  if (o <= 0) return '';
+  return `<g transform="translate(${x} ${y}) scale(${s})" opacity="${o}">
+    ${opts.selected ? `<rect x="-22" y="-26" width="44" height="68" rx="5" fill="${C.accentDim}" opacity="0.55"/>` : ''}
+    <path d="M -12 -20 L 6 -20 L 13 -13 L 13 17 L -12 17 Z" fill="${C.page}"/>
+    <path d="M 6 -20 L 6 -13 L 13 -13 Z" fill="#9aa4ae"/>
+    <rect x="-12" y="7" width="25" height="5" fill="${band}" opacity="0.9"/>
+    ${label ? text(0, 32, label, 8.5, C.text, { anchor: 'middle' }) : ''}
+  </g>`;
+}
+
+function keycap(cx, cy, label, k) {
+  if (k <= 0) return '';
+  const w = 26 + label.length * 9.5, s = lerp(0.9, 1, easeOut(clamp(k * 1.4)));
+  return `<g transform="translate(${cx} ${cy}) scale(${s})" opacity="${k}">
+    <rect x="${-w / 2}" y="-17" width="${w}" height="34" rx="8" fill="#1d2129" stroke="${C.accent}" stroke-opacity="0.55" stroke-width="1.2"/>
+    ${text(0, 6, label, 15, C.text, { anchor: 'middle', mono: true, weight: 500 })}
+  </g>`;
+}
+
+function toast(k, msg) {
+  if (k <= 0) return '';
+  const w = 236, h = 46, x = W.x + W.w - w - 12, y = W.y + W.h - 30 - h - 8 + (1 - easeOut(k)) * 14;
+  return `<g opacity="${k}">
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#1f252d" stroke="${C.faint}" stroke-width="1"/>
+    <circle cx="${x + 20}" cy="${y + 23}" r="8" fill="${C.ok}" opacity="0.9"/>
+    <path d="M ${x + 16} ${y + 23} l 3 3 l 6 -6" stroke="#10151a" stroke-width="2" fill="none" stroke-linecap="round"/>
+    ${text(x + 36, y + 19, 'Custom Deskflow', 9, C.muted)}
+    ${text(x + 36, y + 34, msg, 11, C.text)}
+  </g>`;
+}
+
+// ---------- screens ----------
+function winTaskbar() {
+  const y = W.y + W.h - 30;
+  const icons = [0, 1, 2, 3, 4].map(i => `<rect x="${W.x + W.w / 2 - 62 + i * 26}" y="${y + 8}" width="16" height="14" rx="3" fill="${i === 1 ? C.accentDim : '#2a323c'}"/>`).join('');
+  return `<rect x="${W.x}" y="${y}" width="${W.w}" height="30" fill="${C.winBar}" opacity="0.96"/>${icons}
+    ${text(W.x + W.w - 14, y + 19, '19:42', 9, C.muted, { anchor: 'end' })}`;
+}
+
+// Windows Explorer window with rows; extra: [{label, k, highlight}]
+function explorer(x, y, w, h, rows, extra = []) {
+  const out = [`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${C.winWindow}" stroke="#303843" stroke-width="1"/>
+    <rect x="${x}" y="${y}" width="${w}" height="26" rx="6" fill="${C.winTitle}"/>
+    <rect x="${x}" y="${y + 20}" width="${w}" height="6" fill="${C.winTitle}"/>
+    ${text(x + 12, y + 17, 'Documents', 10, C.text)}
+    <rect x="${x + w - 58}" y="${y + 9}" width="10" height="2" fill="${C.muted}"/>
+    <rect x="${x + w - 38}" y="${y + 5}" width="9" height="9" fill="none" stroke="${C.muted}"/>
+    <path d="M ${x + w - 18} ${y + 5} l 9 9 M ${x + w - 9} ${y + 5} l -9 9" stroke="${C.muted}"/>
+    <rect x="${x}" y="${y + 26}" width="88" height="${h - 26}" fill="#1d232b"/>`];
+  ['Home', 'Desktop', 'Documents', 'Pictures'].forEach((n, i) => out.push(text(x + 12, y + 48 + i * 20, n, 9, i === 2 ? C.text : C.muted)));
+  const all = rows.map(r => ({ label: r, k: 1 })).concat(extra);
+  all.forEach((r, i) => {
+    const ry = y + 34 + i * 24;
+    if (r.k <= 0) return;
+    out.push(`<g opacity="${r.k}">
+      ${r.highlight ? `<rect x="${x + 94}" y="${ry - 2}" width="${w - 102}" height="22" rx="3" fill="${C.accentDim}" opacity="${0.75 * r.highlight}"/>` : ''}
+      <path d="M ${x + 104} ${ry + 3} l 9 0 l 4 4 l 0 10 l -13 0 Z" fill="${r.icon || '#aeb7c1'}"/>
+      ${text(x + 124, ry + 14, r.label, 10, C.text)}
+      ${text(x + w - 14, ry + 14, r.size || '24 KB', 9, C.muted, { anchor: 'end' })}
+    </g>`);
+  });
+  return out.join('');
+}
+
+function macMenuBar() {
+  return `<rect x="${M.x}" y="${M.y}" width="${M.w}" height="17" fill="${C.macBar}" opacity="0.92"/>
+    <circle cx="${M.x + 13}" cy="${M.y + 8.5}" r="4" fill="${C.muted}"/>
+    ${text(M.x + 26, M.y + 12, 'Finder', 8.5, C.text, { weight: 600 })}
+    ${text(M.x + 62, M.y + 12, 'File   Edit   View   Go', 8.5, C.muted)}
+    ${text(M.x + M.w - 10, M.y + 12, 'Wed 19:42', 8.5, C.muted, { anchor: 'end' })}`;
+}
+
+function macDock() {
+  const w = 190, x = M.x + (M.w - w) / 2, y = M.y + M.h - 30;
+  const cols = ['#5f7fa0', '#6f8f74', '#a07f5f', '#8a6f9a', '#5f8f95', '#9a6f6f'];
+  return `<rect x="${x}" y="${y}" width="${w}" height="24" rx="7" fill="${C.macDock}" opacity="0.85"/>` +
+    cols.map((c, i) => `<rect x="${x + 10 + i * 29}" y="${y + 4}" width="16" height="16" rx="4" fill="${c}" opacity="0.8"/>`).join('');
+}
+
+// Finder window with an icon grid; items: [{label, k, x?}]
+function finder(x, y, w, h, items) {
+  const out = [`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${C.macWindow}" stroke="#34303c" stroke-width="1"/>
+    <rect x="${x}" y="${y}" width="74" height="${h}" rx="7" fill="${C.macSide}"/>
+    <rect x="${x + 66}" y="${y}" width="8" height="${h}" fill="${C.macSide}"/>
+    <circle cx="${x + 12}" cy="${y + 12}" r="4" fill="#8a5a55"/><circle cx="${x + 25}" cy="${y + 12}" r="4" fill="#8a7a50"/><circle cx="${x + 38}" cy="${y + 12}" r="4" fill="#5d7a5a"/>
+    ${text(x + 88, y + 16, 'Downloads', 10, C.text, { weight: 600 })}`];
+  ['Recents', 'Desktop', 'Downloads', 'Documents'].forEach((n, i) => out.push(text(x + 12, y + 40 + i * 18, n, 8.5, i === 2 ? C.text : C.muted)));
+  items.forEach((it, i) => {
+    const ix = x + 110 + (i % 3) * 62, iy = y + 62 + Math.floor(i / 3) * 70;
+    out.push(fileIcon(ix, iy, it.label, { opacity: it.k ?? 1, selected: it.selected, band: it.band, scale: it.scale ?? 1 }));
+  });
+  return out.join('');
+}
+
+function caption(main, k, sub) {
+  return `<g opacity="${k}">
+    ${text(640, 670, main, 21, C.text, { anchor: 'middle', weight: 500 })}
+    ${sub ? text(640, 693, sub, 12.5, C.muted, { anchor: 'middle' }) : ''}
+  </g>
+  ${text(1252, 712, 'Custom Deskflow', 10, C.faint, { anchor: 'end', mono: true, spacing: 0.5 })}`;
+}
+
+// where a Finder grid item sits (same layout as finder())
+const FW = { x: M.x + 70, y: M.y + 32, w: 320, h: 178 };
+const finderSlot = i => ({ x: FW.x + 110 + (i % 3) * 62, y: FW.y + 62 + Math.floor(i / 3) * 70 });
+const EW = { x: W.x + 110, y: W.y + 44, w: 350, h: 214 };
+const explorerRow = i => ({ x: EW.x + 104, y: EW.y + 34 + i * 24 });
+
+// ---------- scenes ----------
+const scenes = {};
+
+// 1. drag a file Mac -> Windows, then Windows -> Mac
+scenes.drag = {
+  duration: 9,
+  frame(t) {
+    const f1 = finderSlot(1), r3 = explorerRow(3), f3 = finderSlot(3);
+    // leg 1: report.pdf from the Mac onto Windows
+    const p1 = along([
+      { t: 0, x: f1.x + 40, y: f1.y + 40 }, { t: 0.5, x: f1.x + 2, y: f1.y - 4 },
+      { t: 1.9, x: M.x + 1, y: 300, pass: true }, { t: 1.9, x: W.x + W.w - 1, y: 300, pass: true },
+      { t: 3.0, x: r3.x + 60, y: r3.y + 8 }, { t: 3.6, x: r3.x + 90, y: r3.y + 30 },
+    ], t);
+    // leg 2: notes.txt from Windows onto the Mac
+    const r1 = explorerRow(1);
+    const p2 = along([
+      { t: 3.6, x: r3.x + 90, y: r3.y + 30 }, { t: 4.4, x: r1.x + 30, y: r1.y + 8 },
+      { t: 5.6, x: W.x + W.w - 1, y: 290, pass: true }, { t: 5.6, x: M.x + 1, y: 290, pass: true },
+      { t: 6.8, x: f3.x + 4, y: f3.y - 2 }, { t: 7.5, x: f3.x + 40, y: f3.y + 40 },
+      { t: 8.6, x: f1.x + 40, y: f1.y + 40 },
+    ], t);
+    const cur = t < 3.6 ? p1 : p2;
+    const drag1 = t >= 0.6 && t < 3.0, drag2 = t >= 4.6 && t < 6.8;
+    const pressed = drag1 || drag2;
+    const end = 1 - ease(seg(t, 8.4, 9));
+
+    const landed1 = ease(seg(t, 3.0, 3.4)) * end, hl1 = 1 - seg(t, 3.4, 4.6);
+    const landed2 = ease(seg(t, 6.8, 7.2)) * end;
+    const wRows = ['budget.xlsx', 'notes.txt', 'photo.jpg'];
+    const exExtra = [{ label: 'report.pdf', k: landed1, highlight: hl1, icon: C.accent, size: '1.2 MB' }];
+    const fItems = [
+      { label: 'invoice.pdf' }, { label: 'report.pdf', k: drag1 ? 0.35 : 1, selected: t > 0.4 && t < 3.0 },
+      { label: 'slides.key', band: C.warm },
+      { label: 'notes.txt', k: landed2, band: C.ok, scale: lerp(0.7, 1, easeOut(seg(t, 6.8, 7.2))) },
+    ];
+
+    let ghost = '';
+    if (drag1) ghost = fileIcon(cur.x + 18, cur.y + 22, '', { opacity: 0.92 });
+    if (drag2) ghost = fileIcon(cur.x + 18, cur.y + 22, '', { opacity: 0.92, band: C.ok });
+    const rowsK = wRows.map((r, i) => ({ label: r, k: 1, highlight: i === 1 && t > 4.4 && t < 6.8 ? 1 : 0 }));
+
+    const cap = t < 4.2 ? 'Drag a file from the Mac onto Windows' : '…and from Windows onto the Mac';
+    const capK = t < 4.2 ? fade(t, 0, 0.4, 3.8, 4.2) : fade(t, 4.2, 4.6, 8.1, 8.5);
+    return devices(t, [{ t: 1.6, to: 'win' }, { t: 5.3, to: 'mac' }]) +
+      `<g clip-path="url(#winClip)"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="url(#winWallG)"/>
+        ${explorer(EW.x, EW.y, EW.w, EW.h, [], rowsK.concat(exExtra))}${winTaskbar()}</g>` +
+      `<g clip-path="url(#macClip)"><rect x="${M.x}" y="${M.y}" width="${M.w}" height="${M.h}" fill="url(#macWallG)"/>
+        ${macMenuBar()}${finder(FW.x, FW.y, FW.w, FW.h, fItems)}${macDock()}</g>` +
+      ghost + cursor(cur.x, cur.y, pressed) + caption(cap, capK, 'Drop it on the desktop or into any folder window');
+  },
+};
+
+// 2. copy on the Mac, paste on Windows
+scenes.copy = {
+  duration: 7,
+  frame(t) {
+    const f0 = finderSlot(0), end = 1 - ease(seg(t, 6.4, 7));
+    const cur = along([
+      { t: 0, x: f0.x + 60, y: f0.y + 50 }, { t: 0.6, x: f0.x + 4, y: f0.y - 2 },
+      { t: 1.8, x: f0.x + 4, y: f0.y - 2 }, { t: 2.6, x: M.x + 1, y: 330, pass: true }, { t: 2.6, x: W.x + W.w - 1, y: 330, pass: true },
+      { t: 3.4, x: EW.x + 220, y: EW.y + 150 }, { t: 6.4, x: EW.x + 220, y: EW.y + 150 }, { t: 7, x: f0.x + 60, y: f0.y + 50 },
+    ], t);
+    const pressed = (t > 0.62 && t < 0.72);
+    const selected = t > 0.65 && t < 6.4;
+    const cmdC = fade(t, 1.0, 1.25, 1.9, 2.2);
+    const ctrlV = fade(t, 3.6, 3.85, 4.5, 4.8);
+    const ready = fade(t, 1.5, 1.9, 6.0, 6.5);
+    const landed = ease(seg(t, 3.9, 4.3)) * end;
+    const hl = 1 - seg(t, 4.3, 5.6);
+    const rows = [{ label: 'budget.xlsx', k: 1 }, { label: 'photo.jpg', k: 1 }, { label: 'invoice.pdf', k: landed, highlight: hl, icon: C.accent, size: '310 KB' }];
+    const cap = t < 3.2 ? 'Copy files on one computer…' : '…and paste them on the other';
+    const capK = t < 3.2 ? fade(t, 0, 0.4, 2.9, 3.2) : fade(t, 3.2, 3.5, 6.1, 6.5);
+    return devices(t, [{ t: 1.2, to: 'win' }, { t: 3.6, to: 'win' }]) +
+      `<g clip-path="url(#winClip)"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="url(#winWallG)"/>
+        ${explorer(EW.x, EW.y, EW.w, EW.h, [], rows)}${winTaskbar()}${toast(ready, '1 copied item is ready to paste')}</g>` +
+      `<g clip-path="url(#macClip)"><rect x="${M.x}" y="${M.y}" width="${M.w}" height="${M.h}" fill="url(#macWallG)"/>
+        ${macMenuBar()}${finder(FW.x, FW.y, FW.w, FW.h, [{ label: 'invoice.pdf', selected }, { label: 'report.pdf' }, { label: 'slides.key', band: C.warm }])}${macDock()}</g>` +
+      keycap(M.x + M.w / 2, M.y - 48, '⌘ C', cmdC) + keycap(W.x + W.w / 2, W.y - 46, 'Ctrl V', ctrlV) +
+      cursor(cur.x, cur.y, pressed) + caption(cap, capK, 'Files and folders, with a notice when they are ready');
+  },
+};
+
+// 3. trackpad swipes switch Windows desktops and open Task View
+function winDesktop(which, ox, scale = 1, opacity = 1) {
+  const cx = W.x + W.w / 2, cy = W.y + (W.h - 30) / 2;
+  const down = (1 - scale) / 0.32 * 52;
+  const tr = `translate(${ox} ${down}) translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy})`;
+  if (which === 1) {
+    // an editor window
+    const x = W.x + 38, y = W.y + 34, w = 480, h = 236;
+    const lines = [];
+    for (let i = 0; i < 9; i++) lines.push(`<rect x="${x + 70 + (i % 3) * 14}" y="${y + 44 + i * 20}" width="${120 + ((i * 53) % 170)}" height="6" rx="3" fill="${['#5f7fa0', '#8fb39a', '#c8a27a', '#7d8590'][i % 4]}" opacity="0.7"/>`);
+    return `<g transform="${tr}" opacity="${opacity}"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h - 30}" fill="url(#winWallG)"/>
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#1b2027" stroke="#303843"/>
+      <rect x="${x}" y="${y}" width="${w}" height="26" rx="6" fill="${C.winTitle}"/><rect x="${x}" y="${y + 20}" width="${w}" height="6" fill="${C.winTitle}"/>
+      ${text(x + 12, y + 17, 'main.cpp', 10, C.text)}
+      <rect x="${x}" y="${y + 26}" width="56" height="${h - 26}" fill="#181c22"/>${lines.join('')}</g>`;
+  }
+  // a browser window on another wallpaper
+  const x = W.x + 58, y = W.y + 26, w = 440, h = 244;
+  return `<g transform="${tr}" opacity="${opacity}"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h - 30}" fill="url(#winWall2G)"/>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#211f29" stroke="#353140"/>
+    <rect x="${x}" y="${y}" width="${w}" height="30" rx="6" fill="#2a2734"/><rect x="${x}" y="${y + 24}" width="${w}" height="6" fill="#2a2734"/>
+    <rect x="${x + 70}" y="${y + 8}" width="${w - 140}" height="14" rx="7" fill="#1b1922"/>
+    <rect x="${x + 30}" y="${y + 52}" width="${w - 60}" height="90" rx="5" fill="#3b3350" opacity="0.8"/>
+    <rect x="${x + 30}" y="${y + 158}" width="${(w - 80) / 2}" height="60" rx="5" fill="#2e3a33"/>
+    <rect x="${x + 50 + (w - 80) / 2}" y="${y + 158}" width="${(w - 80) / 2}" height="60" rx="5" fill="#3a3229"/></g>`;
+}
+
+scenes.swipe = {
+  duration: 8,
+  frame(t) {
+    // desktop position: 0 = desktop 1, 1 = desktop 2
+    const pos = ease(seg(t, 0.9, 1.6)) - ease(seg(t, 6.3, 7.0));
+    const tv = ease(seg(t, 2.8, 3.4)) - ease(seg(t, 4.8, 5.4)); // Task View open
+    const off = -pos * W.w;
+    let screen = winDesktop(1, off, 1 - 0.32 * tv * (1 - pos)) + winDesktop(2, off + W.w, 1 - 0.32 * tv * pos);
+    if (tv > 0) {
+      const thumbs = [1, 2].map(i => {
+        const x = W.x + W.w / 2 - 150 + (i - 1) * 160, y = W.y + 14;
+        const active = (i === 2 && pos > 0.5) || (i === 1 && pos <= 0.5);
+        return `<rect x="${x}" y="${y}" width="140" height="66" rx="5" fill="${i === 1 ? '#1b2633' : '#231d30'}" stroke="${active ? C.accent : C.faint}" stroke-width="${active ? 2 : 1}"/>
+          ${text(x + 70, y + 82, `Desktop ${i}`, 10, active ? C.text : C.muted, { anchor: 'middle' })}`;
+      }).join('');
+      screen += `<g opacity="${tv}"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h - 30}" fill="#0b0f14" opacity="0.35"/>${thumbs}</g>`;
+    }
+    // finger strokes on the trackpad
+    let fing = '';
+    const gestures = [
+      { a: 0.7, b: 1.6, dx: [26, -26], dy: [0, 0] },   // left: next desktop
+      { a: 2.6, b: 3.4, dx: [0, 0], dy: [10, -10] },   // up: Task View
+      { a: 4.6, b: 5.4, dx: [0, 0], dy: [-10, 10] },   // down: close it
+      { a: 6.1, b: 7.0, dx: [-26, 26], dy: [0, 0] },   // right: back
+    ];
+    for (const g of gestures) {
+      if (t >= g.a - 0.15 && t <= g.b + 0.25) {
+        const k = ease(seg(t, g.a, g.b));
+        const o = fade(t, g.a - 0.15, g.a, g.b, g.b + 0.25);
+        fing = fingers(4, lerp(g.dx[0], g.dx[1], k), lerp(g.dy[0], g.dy[1], k), o, 0.8);
+      }
+    }
+    const label = fade(t, 1.3, 1.6, 2.4, 2.7) * 1;
+    const cap = t < 2.5 ? 'Swipe with 3 or 4 fingers to switch Windows desktops' : t < 6 ? 'Swipe up for Task View, down to close it' : 'Swipe back the other way';
+    const capK = t < 2.5 ? fade(t, 0, 0.4, 2.2, 2.5) : t < 6 ? fade(t, 2.5, 2.8, 5.7, 6) : fade(t, 6, 6.3, 7.1, 7.5);
+    return devices(t, [{ t: 0.8, to: 'win' }, { t: 2.7, to: 'win' }, { t: 4.7, to: 'win' }, { t: 6.2, to: 'win' }], fing) +
+      `<g clip-path="url(#winClip)">${screen}${winTaskbar()}
+        <g opacity="${label}"><rect x="${W.x + W.w / 2 - 50}" y="${W.y + 16}" width="100" height="24" rx="12" fill="#1f252d" stroke="${C.faint}"/>
+        ${text(W.x + W.w / 2, W.y + 32, 'Desktop 2', 10, C.text, { anchor: 'middle' })}</g></g>` +
+      `<g clip-path="url(#macClip)"><rect x="${M.x}" y="${M.y}" width="${M.w}" height="${M.h}" fill="url(#macWallG)"/>${macMenuBar()}${macDock()}</g>` +
+      cursor(W.x + W.w / 2 + 40, W.y + W.h / 2 + 40, false, 1 - tv) + caption(cap, capK, 'with the cursor on Windows, on the MacBook trackpad');
+  },
+};
+
+// 4. copy an image on the Mac, paste on Windows, then a smooth scroll
+function photo(x, y, w, h, o = 1) {
+  if (o <= 0) return '';
+  return `<g opacity="${o}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#2c3b4e"/>
+    <circle cx="${x + w * 0.74}" cy="${y + h * 0.3}" r="${h * 0.11}" fill="#c8a27a" opacity="0.85"/>
+    <path d="M ${x} ${y + h} L ${x + w * 0.32} ${y + h * 0.45} L ${x + w * 0.52} ${y + h * 0.72} L ${x + w * 0.7} ${y + h * 0.52} L ${x + w} ${y + h} Z" fill="#46604f"/>
+    <path d="M ${x} ${y + h} L ${x + w * 0.22} ${y + h * 0.7} L ${x + w * 0.45} ${y + h} Z" fill="#3a5042"/></g>`;
+}
+
+scenes.clip = {
+  duration: 8,
+  frame(t) {
+    const end = 1 - ease(seg(t, 7.4, 8));
+    const PV = { x: M.x + 68, y: M.y + 28, w: 300, h: 180 };
+    const DOC = { x: W.x + 98, y: W.y + 22, w: 360, h: 250 };
+    const cur = along([
+      { t: 0, x: PV.x + 200, y: PV.y + 150 }, { t: 0.6, x: PV.x + 150, y: PV.y + 110 },
+      { t: 1.8, x: PV.x + 150, y: PV.y + 110 }, { t: 2.5, x: M.x + 1, y: 300, pass: true }, { t: 2.5, x: W.x + W.w - 1, y: 300, pass: true },
+      { t: 3.2, x: DOC.x + 200, y: DOC.y + 120 }, { t: 7.4, x: DOC.x + 200, y: DOC.y + 120 }, { t: 8, x: PV.x + 200, y: PV.y + 150 },
+    ], t);
+    const cmdC = fade(t, 0.9, 1.15, 1.8, 2.1);
+    const ctrlV = fade(t, 3.3, 3.55, 4.1, 4.4);
+    const pasted = ease(seg(t, 3.6, 4.0)) * end;
+    const scroll = ease(seg(t, 4.7, 6.3)) * 130 * end + ease(seg(t, 7.4, 8)) * 0;
+    // two fingers moving up on the trackpad while the page scrolls
+    const sk = seg(t, 4.6, 6.4);
+    const fing = fingers(2, 0, lerp(12, -12, ease(sk)), fade(t, 4.5, 4.7, 6.3, 6.6), 0.7);
+
+    const lines = [];
+    for (let i = 0; i < 16; i++) {
+      const ly = DOC.y + 50 + i * 18 - scroll + (i >= 4 ? 150 * pasted : 0);
+      lines.push(`<rect x="${DOC.x + 30}" y="${ly}" width="${DOC.w - 60 - ((i * 37) % 90)}" height="6" rx="3" fill="#7d8590" opacity="0.45"/>`);
+    }
+    const img = photo(DOC.x + 30, DOC.y + 50 + 4 * 18 - scroll, 180, 120, pasted);
+    const cap = t < 4.5 ? 'Copy an image on the Mac, paste it on Windows' : 'Scroll on Windows with the Mac trackpad, smoothly';
+    const capK = t < 4.5 ? fade(t, 0, 0.4, 4.2, 4.5) : fade(t, 4.5, 4.8, 7.1, 7.5);
+    return devices(t, [{ t: 1.1, to: 'win' }, { t: 3.4, to: 'win' }, { t: 4.8, to: 'win' }], fing) +
+      `<g clip-path="url(#winClip)"><rect x="${W.x}" y="${W.y}" width="${W.w}" height="${W.h}" fill="url(#winWallG)"/>
+        <rect x="${DOC.x}" y="${DOC.y}" width="${DOC.w}" height="${DOC.h}" rx="6" fill="#1f242b" stroke="#303843"/>
+        <clipPath id="docClip"><rect x="${DOC.x}" y="${DOC.y + 30}" width="${DOC.w}" height="${DOC.h - 30}"/></clipPath>
+        <g clip-path="url(#docClip)">${lines.join('')}${img}</g>
+        <rect x="${DOC.x}" y="${DOC.y}" width="${DOC.w}" height="30" rx="6" fill="${C.winTitle}"/><rect x="${DOC.x}" y="${DOC.y + 24}" width="${DOC.w}" height="6" fill="${C.winTitle}"/>
+        ${text(DOC.x + 12, DOC.y + 19, 'Trip notes.docx', 10, C.text)}
+        <rect x="${DOC.x + DOC.w - 8}" y="${DOC.y + 40 + scroll * 0.6}" width="3" height="60" rx="1.5" fill="${C.muted}" opacity="0.6"/>
+        ${winTaskbar()}</g>` +
+      `<g clip-path="url(#macClip)"><rect x="${M.x}" y="${M.y}" width="${M.w}" height="${M.h}" fill="url(#macWallG)"/>${macMenuBar()}
+        <rect x="${PV.x}" y="${PV.y}" width="${PV.w}" height="${PV.h}" rx="7" fill="${C.macWindow}" stroke="#34303c"/>
+        <circle cx="${PV.x + 12}" cy="${PV.y + 12}" r="4" fill="#8a5a55"/><circle cx="${PV.x + 25}" cy="${PV.y + 12}" r="4" fill="#8a7a50"/><circle cx="${PV.x + 38}" cy="${PV.y + 12}" r="4" fill="#5d7a5a"/>
+        ${text(PV.x + PV.w / 2, PV.y + 16, 'mountains.jpg', 10, C.text, { anchor: 'middle' })}
+        ${photo(PV.x + 20, PV.y + 30, PV.w - 40, PV.h - 46)}
+        ${t > 0.65 && t < 7.4 ? `<rect x="${PV.x + 18}" y="${PV.y + 28}" width="${PV.w - 36}" height="${PV.h - 42}" fill="none" stroke="${C.accent}" stroke-width="2" rx="2"/>` : ''}
+        ${macDock()}</g>` +
+      keycap(M.x + M.w / 2, M.y - 48, '⌘ C', cmdC) + keycap(W.x + W.w / 2, W.y - 46, 'Ctrl V', ctrlV) +
+      cursor(cur.x, cur.y, t > 0.62 && t < 0.72) + caption(cap, capK, t < 4.5 ? 'Text, rich text, HTML and images, both ways' : 'Two fingers, up and down, following your fingers');
+  },
+};
+
+// hero: every scene in a row, with a short crossfade between them
+const heroOrder = ['drag', 'copy', 'swipe', 'clip'];
+scenes.hero = {
+  duration: heroOrder.reduce((s, n) => s + scenes[n].duration, 0),
+  frame(t) {
+    let start = 0;
+    for (const n of heroOrder) {
+      const d = scenes[n].duration;
+      if (t < start + d || n === heroOrder[heroOrder.length - 1]) return scenes[n].frame(Math.min(t - start, d - 1e-3));
+      start += d;
+    }
+  },
+};
+
+window.sceneDurations = Object.fromEntries(Object.entries(scenes).map(([k, v]) => [k, v.duration]));
+window.renderFrame = (name, t) => { document.getElementById('stage').innerHTML = scenes[name].frame(t); return true; };
+renderFrame(new URLSearchParams(location.search).get('scene') || 'drag', Number(new URLSearchParams(location.search).get('t') || 1.5));
+</script>
+</body>
+</html>

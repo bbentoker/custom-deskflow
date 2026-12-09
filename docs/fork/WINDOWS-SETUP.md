@@ -1,8 +1,8 @@
-# Windows client build (the owner's PC, driven over SSH from the Mac)
+# Windows client build (a Windows PC, driven over SSH from the Mac)
 
 Decided 2026-12-04: the Windows client is built on the owner's Windows PC; the Mac session connects over SSH (key auth, Windows built-in OpenSSH Server) to sync code, build and read errors.
 
-## 1. SSH access (the owner, once, PowerShell as Administrator)
+## 1. SSH access (once, PowerShell as Administrator)
 
 - Install + start OpenSSH Server: `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0`, `Start-Service sshd`, `Set-Service sshd -StartupType Automatic` (the installer adds the inbound firewall rule `OpenSSH-Server-In-TCP`).
 - Key auth: the Mac's public key goes in `C:\ProgramData\ssh\administrators_authorized_keys` for an admin account (permissions: Administrators + SYSTEM only), or `%USERPROFILE%\.ssh\authorized_keys` for a standard account.
@@ -60,7 +60,7 @@ The PC checkout is a build mirror only; never edit there.
 - Result: `deskflow.exe`, `deskflow-core.exe`, `deskflow-daemon.exe` in `C:\src\deskflow\build\bin`, Qt + OpenSSL DLLs copied next to them.
 - Tests: 28/29 pass. `ArchNetworkTests::setNoDelayOnSocket_returnsPreviousValue` fails (`ArchNetworkTests.cpp:473`: `setNoDelayOnSocket(true)` reports the option was already on). Our changes do not touch `arch`/`net`; treated as pre-existing / environment-specific, not investigated.
 - Running a test exe by hand needs Qt bin and `build\bin` on PATH, otherwise exit code `-1073741515` (DLL not found).
-- GUI apps cannot be started over SSH (no desktop session); the owner starts `deskflow.exe` on the PC.
+- GUI apps cannot be started over SSH (no desktop session); the user starts `deskflow.exe` on the PC.
 
 ## Update the PC with one command (2026-12-04)
 
@@ -74,7 +74,7 @@ tools/windows/update-pc.sh
 - Over SSH `USERDOMAIN` is `WORKGROUP`; the task user comes from `WindowsIdentity.GetCurrent()` (`<PC>\<user>`).
 - Verified: the app restarts, its core starts, and the client reconnects to the Mac server without any click on the PC.
 - Service (2026-12-04): `tools/windows/install-service.ps1` (admin, once) installs the **Custom Deskflow** Windows service (`deskflow-daemon.exe` from `build\bin`, LocalSystem, auto start, restart on failure) and sets the GUI to service mode (`core/processMode=0`). `update.ps1` stops the service before building and starts it after. Stock Deskflow's own service "Deskflow" (stopped) is untouched.
-  - Why: without it the core runs non-elevated, and Windows (UIPI) blocks its injected mouse input over elevated windows. Symptom (the owner, 2026-12-04): after a desktop-switch swipe the Windows cursor froze until the core restarted; elevated windows open on the PC: Task Manager, Windows Terminal, RustDesk.
+  - Why: without it the core runs non-elevated, and Windows (UIPI) blocks its injected mouse input over elevated windows. Symptom (2026-12-04): after a desktop-switch swipe the Windows cursor froze until the core restarted; elevated windows open on the PC: Task Manager, Windows Terminal, RustDesk.
   - Before the service, the first GUI start showed "Background service offline"; **Disable** set desktop mode.
 - Logs: core `%LOCALAPPDATA%\Custom Deskflow\core.log` (Debug, set in `%APPDATA%\Custom Deskflow\Custom Deskflow.conf` `[log]`). The Windows clock was ~0.37 s behind the Mac on 2026-12-04.
 - Unit tests: run `C:\src\deskflow\tools\windows\build.cmd` (the repo copy; `C:\src\build.cmd` is an old copy).

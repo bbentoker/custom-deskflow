@@ -116,9 +116,21 @@ the owner chose native drag (drop lands where the button is released) over the s
 
 Protocol 1.10 adds two drag messages (begin / files-in-drag); data still goes over the 1.9 file messages. Old `DDRG`/`DFTR` stubs stay unused. Estimate 1.5–2 days. Main risks: cancelling the Mac drag cleanly; starting a Mac drag while the physical button is already down.
 
+
+### Status 2026-12-09: built, works both ways on hardware
+
+Differences from the plan above, found on hardware:
+- **Protocol:** stays 1.9; one message `DFDG` list, both directions (server → client: a drag crossed onto you; client → server: a drag is at your edge). Data goes over the file messages.
+- **Edge lock on a client** follows the presses and releases the server relayed (`Server::m_heldButtons`), not the Mac's own button state, which is wrong while the cursor is on a client (keeps a button down after a release passed on; misses a press).
+- **Windows helper** `deskflow-user-helper.exe` (run as the user): `files` (clipboard file list, ~50 ms, replaced PowerShell), `drag <list>` (DoDragDrop from a window under the cursor), `edge` (drop targets on the screen edges while the left button is held).
+- **Mac drag of Windows files** is started by the app, not the core: windows of the background core get no clicks. The app shows a non-activating panel under the cursor, posts a press onto it once the window server shows it there, and starts `beginDraggingSession` from that press.
+- **The real release is replaced on the Mac:** macOS discards a release whose press it never saw (the press went down on Windows), so the core's event tap posts a release in its place (and holds it until the files arrived).
+- **Diagnosis logs:** `~/Library/Logs/Custom Deskflow/drag.log` (app side) and "drag watch" lines in the core log for 30 s after a drag starts.
+- **Open:** a drop on top of a file icon or onto a name that already exists can be refused by Finder (seen once, not confirmed).
+
 ---
 
-## Open questions for the owner
+## Open questions
 
 1. Windows build: on the Windows PC, or GitHub Actions on a private fork (needs a push)?
 2. Phase order OK (gestures first because they need no Windows build)? Or clipboard first?

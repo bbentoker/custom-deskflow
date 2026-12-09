@@ -1,27 +1,17 @@
-name: Feature request
-description: Had an idea how to improve Deskflow? Share it with us.
-type: "Triage [feature]"
+name: Feature idea
+description: An idea to make Custom Deskflow better.
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: Thanks for taking the time to help us improve Deskflow.
+      value: |
+        Thanks for the idea. This is a small personal fork, so not every idea can be built.
+        Ideas for Deskflow itself are best shared with [the Deskflow project](https://github.com/deskflow/deskflow/discussions).
 
   - type: textarea
-    id: request
+    id: idea
     attributes:
-      label: Feature Request
-      description: |
-        Please describe the feature you have in mind.
+      label: The idea
+      description: What should it do, and in which situation would you use it?
     validations:
       required: true
-
-  - type: input
-    id: votes
-    attributes:
-      label: Voting Instructions
-      description: Do not modify these instructions
-      value: |
-        React with :+1: or :-1: to vote on this request
-    validations:
-      required: true
-
