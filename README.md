@@ -1,17 +1,22 @@
 # Custom Deskflow
 
+**One keyboard, mouse and trackpad for a Mac and a Windows PC, working as if they were one computer.**
+
+<p align="center"><img src="docs/media/hero.gif" width="880" alt="A Windows PC and a MacBook on a desk sharing one trackpad: files dragged and copied between them, a trackpad swipe switching Windows desktops, an image pasted and a page scrolled"></p>
+
+- **Drag and drop files** between the Mac and Windows, both ways.
+- **Copy and paste files**, images and text from one computer to the other.
+- **Mac trackpad gestures on Windows:** swipe to switch desktops and open Task View; smooth scrolling.
+
+<sub>The animation is an illustration of the features, not a screen recording.</sub>
+
 > **This is an unofficial, personal fork of [Deskflow](https://github.com/deskflow/deskflow).**
 > It is not made, reviewed or supported by the Deskflow project. For the official app, downloads and
 > support, go to [deskflow.org](https://deskflow.org) and [github.com/deskflow/deskflow](https://github.com/deskflow/deskflow).
 > Please do not report problems with this fork to the Deskflow team.
 
 Deskflow lets you use one keyboard and mouse across several computers. This fork adds the features I
-was missing when working between a Mac and a Windows PC every day: trackpad gestures, a faster
-clipboard, and copying or dragging files from one computer to the other.
-
-<p align="center"><img src="docs/media/hero.gif" width="880" alt="A Windows monitor and a MacBook sharing one trackpad: files dragged and copied between them, a trackpad swipe switching Windows desktops, an image pasted and a page scrolled"></p>
-
-<sub>The animations are illustrations of the features, not screen recordings.</sub>
+was missing when working between a Mac and a Windows PC every day.
 
 ## What this fork adds
 
