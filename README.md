@@ -2,11 +2,12 @@
 
 **One keyboard, mouse and trackpad for a Mac and a Windows PC, working as if they were one computer.**
 
-<p align="center"><img src="docs/media/hero.gif" width="880" alt="A Windows PC and a MacBook on a desk sharing one trackpad: files dragged and copied between them, a trackpad swipe switching Windows desktops, an image pasted and a page scrolled"></p>
+<p align="center"><img src="docs/media/hero.gif" width="880" alt="A Windows PC and a MacBook on a desk sharing one trackpad: files dragged and copied between them, a trackpad swipe switching Windows desktops, an image pasted, a page scrolled, and the screen layout editor"></p>
 
 - **Drag and drop files** between the Mac and Windows, both ways.
 - **Copy and paste files**, images and text from one computer to the other.
 - **Mac trackpad gestures on Windows:** swipe to switch desktops and open Task View; smooth scrolling.
+- **A free screen layout:** place each screen where it stands on your desk, even diagonally; the cursor crosses only where they touch.
 
 <sub>The animation is an illustration of the features, not a screen recording.</sub>
 
@@ -39,6 +40,10 @@ With the cursor on Windows, swipe on the Mac trackpad with 3 or 4 fingers: left 
 
 Text, rich text, HTML and images (PNG, JPEG, GIF, SVG, WebP, TIFF) copy both ways. Large copies are sent in small pieces, so the mouse never freezes while they travel. Trackpad scrolling on Windows follows your fingers in both directions, instead of jumping in wheel steps.
 
+
+### Free screen layout
+
+The server's layout is a canvas, like the displays in macOS Settings. Each computer is drawn at its real screen size and can be dragged anywhere: up and to the left, half over another, side by side. Where two screens touch, the seam glows, and that part is exactly where the cursor crosses; the rest of the edge stays a wall. Screens that meet only at a corner cross there when you push the cursor into that corner.
 
 ### Reconnect on a new address
 

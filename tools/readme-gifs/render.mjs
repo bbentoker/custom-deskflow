@@ -19,7 +19,7 @@ const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/M
 const PORT = 9333;
 const FPS = { scene: 25, hero: 20 };
 const WIDTH = { scene: 760, hero: 880 };
-const SCENES = { drag: 'drag-and-drop', copy: 'copy-paste-files', swipe: 'trackpad-gestures', clip: 'clipboard-and-scroll' };
+const SCENES = { drag: 'drag-and-drop', copy: 'copy-paste-files', swipe: 'trackpad-gestures', clip: 'clipboard-and-scroll', layout: 'screen-layout' };
 
 const work = mkdtempSync(join(tmpdir(), 'deskflow-gifs-'));
 const chrome = spawn(CHROME, [
