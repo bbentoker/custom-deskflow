@@ -16,6 +16,7 @@
 #include "server/InputFilter.h"
 
 #include <iosfwd>
+#include <array>
 #include <map>
 #include <set>
 
@@ -132,6 +133,10 @@ private:
     EdgeLinks m_neighbors;
 
   public:
+    //! Fork: the computer touching each corner only (by Corner), empty when none
+    std::array<std::string, 4> m_corners{};
+
+  public:
     ScreenOptions m_options;
   };
   using CellMap = std::map<std::string, Cell, deskflow::string::CaselessCmp>;
@@ -240,6 +245,28 @@ public:
   Removes all connections created by connect() on side \c srcSide.
   Returns false if \c srcName is unknown.
   */
+  //! The four corners of a computer, for links to a computer that touches only that corner
+  enum class Corner
+  {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight
+  };
+
+  //! Links \p srcName's corner to \p dstName, which touches it only there (fork)
+  /*!
+  Pushing the cursor past either edge next to that corner moves it to \p dstName's opposite
+  corner. Returns false if a computer is unknown.
+  */
+  bool connectCorner(const std::string &srcName, Corner corner, const std::string &dstName);
+
+  //! The computer on \p srcName's \p corner, empty if none (fork)
+  std::string getCornerNeighbor(const std::string &srcName, Corner corner) const;
+
+  //! The config text name of a corner ("up-left", ...)
+  static const char *cornerName(Corner corner);
+
   bool disconnect(const std::string &srcName, Direction srcSide);
 
   //! Disconnect computers

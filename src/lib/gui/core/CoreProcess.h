@@ -15,6 +15,7 @@
 #include <QMutex>
 #include <QObject>
 #include <QProcess>
+#include <QSize>
 #include <QTimer>
 
 namespace deskflow::gui {
@@ -102,6 +103,7 @@ Q_SIGNALS:
   void filesReceiving(qint64 items, qint64 bytes);
   void filesReceived(qint64 items);
   void fileDragRequested(const QStringList &paths, qint64 pressNumber);
+  void screenSizeReported(const QString &name, const QSize &size);
   void filesFailed(const QString &reason);
 
 private Q_SLOTS:

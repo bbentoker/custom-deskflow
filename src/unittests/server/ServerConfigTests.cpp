@@ -7,7 +7,11 @@
 
 #include "ServerConfigTests.h"
 
+#include "common/Settings.h"
 #include "server/Config.h"
+
+#include <QDir>
+#include <sstream>
 
 class OnlySystemFilter : public InputFilter::Condition
 {
@@ -29,6 +33,59 @@ public:
 };
 
 using namespace deskflow::server;
+
+void ServerConfigTests::readsPartialAndCornerLinks()
+{
+  m_arch.init();
+
+  // a config read takes its computers from the settings
+  QVERIFY(QDir().mkpath(QStringLiteral("tmp/test")));
+  Settings::setSettingsFile(QStringLiteral("tmp/test/ServerConfigTests.conf"));
+  Settings::setStateFile(QStringLiteral("tmp/test/ServerConfigTests.state"));
+  Settings::setValue(Settings::Computer::Name.arg(QStringLiteral("mac")), QStringLiteral("mac"));
+  Settings::setValue(Settings::Computer::Name.arg(QStringLiteral("win")), QStringLiteral("win"));
+
+  Config good(nullptr);
+  QVERIFY(good.addComputer("mac"));
+  QVERIFY(good.addComputer("win"));
+  std::istringstream goodText(
+      "section: links\n"
+      "\tmac:\n"
+      "\t\tup(0,50) = win(50,100)\n"
+      "\t\tup-left = win\n"
+      "\twin:\n"
+      "\t\tdown-right = mac\n"
+      "end\n"
+  );
+  try {
+    goodText >> good;
+  } catch (const std::exception &e) {
+    QFAIL(e.what());
+  }
+
+  // the left half of mac's top edge leads to the right half of win's bottom edge
+  float position = -1;
+  QCOMPARE(good.getNeighbor("mac", Direction::Top, 0.25f, &position), std::string("win"));
+  QCOMPARE(position, 0.75f);
+  QCOMPARE(good.getNeighbor("mac", Direction::Top, 0.75f, nullptr), std::string());
+
+  QCOMPARE(good.getCornerNeighbor("mac", Config::Corner::TopLeft), std::string("win"));
+  QCOMPARE(good.getCornerNeighbor("win", Config::Corner::BottomRight), std::string("mac"));
+  QCOMPARE(good.getCornerNeighbor("mac", Config::Corner::TopRight), std::string());
+
+  // written out and read back, the corner links stay
+  std::stringstream written;
+  written << good;
+  Config reread(nullptr);
+  QVERIFY(reread.addComputer("mac"));
+  QVERIFY(reread.addComputer("win"));
+  try {
+    written >> reread;
+  } catch (const std::exception &e) {
+    QFAIL((std::string(e.what()) + " in:\n" + written.str()).c_str());
+  }
+  QCOMPARE(reread.getCornerNeighbor("mac", Config::Corner::TopLeft), std::string("win"));
+}
 
 void ServerConfigTests::equalityCheck()
 {

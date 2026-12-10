@@ -306,6 +306,41 @@ std::string Config::getCanonicalName(const std::string &name) const
   }
 }
 
+bool Config::connectCorner(const std::string &srcName, Corner corner, const std::string &dstName)
+{
+  CellMap::iterator index = m_map.find(getCanonicalName(srcName));
+  if (index == m_map.end() || !isComputer(dstName)) {
+    return false;
+  }
+  index->second.m_corners[static_cast<size_t>(corner)] = getCanonicalName(dstName);
+  return true;
+}
+
+std::string Config::getCornerNeighbor(const std::string &srcName, Corner corner) const
+{
+  CellMap::const_iterator index = m_map.find(getCanonicalName(srcName));
+  if (index == m_map.end()) {
+    return {};
+  }
+  return getCanonicalName(index->second.m_corners[static_cast<size_t>(corner)]);
+}
+
+const char *Config::cornerName(Corner corner)
+{
+  switch (corner) {
+    using enum Corner;
+  case TopLeft:
+    return "up-left";
+  case TopRight:
+    return "up-right";
+  case BottomLeft:
+    return "down-left";
+  case BottomRight:
+    return "down-right";
+  }
+  return "";
+}
+
 std::string Config::getNeighbor(const std::string &srcName, Direction srcSide, float position, float *positionOut) const
 {
   assert(srcSide >= Direction::FirstDirection && srcSide <= Direction::LastDirection);
@@ -682,6 +717,21 @@ void Config::readSectionLinks(ConfigReadContext &s)
       s.parseNameWithArgs("link", line, "=", i, side, srcArgs);
       ++i;
       s.parseNameWithArgs("computer", line, "", i, dstComputer, dstArgs);
+      // a corner link: "up-left = <computer>" (fork), for a computer touching only that corner
+      bool isCorner = false;
+      for (auto corner : {Corner::TopLeft, Corner::TopRight, Corner::BottomLeft, Corner::BottomRight}) {
+        if (side == cornerName(corner)) {
+          if (!isComputer(dstComputer)) {
+            throw ServerConfigReadException(s, "unknown computer name \"%{1}\"", dstComputer);
+          }
+          connectCorner(computer, corner, dstComputer);
+          isCorner = true;
+        }
+      }
+      if (isCorner) {
+        continue;
+      }
+
       Interval srcInterval(s.parseInterval(srcArgs));
       Interval dstInterval(s.parseInterval(dstArgs));
 
@@ -1147,6 +1197,11 @@ void Config::Cell::remove(Direction side, float position)
 }
 void Config::Cell::remove(const Name &name)
 {
+  for (auto &corner : m_corners) {
+    if (!corner.empty() && name == corner) {
+      corner.clear();
+    }
+  }
   for (auto j = m_neighbors.begin(); j != m_neighbors.end();) {
     if (name == j->second.getName()) {
       m_neighbors.erase(j++);
@@ -1158,6 +1213,11 @@ void Config::Cell::remove(const Name &name)
 
 void Config::Cell::rename(const Name &oldName, const std::string &newName)
 {
+  for (auto &corner : m_corners) {
+    if (!corner.empty() && oldName == corner) {
+      corner = newName;
+    }
+  }
   for (auto j = m_neighbors.begin(); j != m_neighbors.end(); ++j) {
     if (oldName == j->second.getName()) {
       j->second.setName(newName);
@@ -1203,6 +1263,10 @@ bool Config::Cell::operator==(const Cell &x) const
 {
   // compare options
   if (m_options != x.m_options) {
+    return false;
+  }
+
+  if (m_corners != x.m_corners) {
     return false;
   }
 
@@ -1264,6 +1328,12 @@ std::ostream &operator<<(std::ostream &s, const Config &config)
          link != nend; ++link) {
       s << "\t\t" << Config::dirName(link->first.getSide()) << Config::formatInterval(link->first.getInterval())
         << " = " << link->second.getName().c_str() << Config::formatInterval(link->second.getInterval()) << std::endl;
+    }
+    for (auto corner : {Config::Corner::TopLeft, Config::Corner::TopRight, Config::Corner::BottomLeft,
+                        Config::Corner::BottomRight}) {
+      if (const auto name = config.getCornerNeighbor(computer, corner); !name.empty()) {
+        s << "\t\t" << Config::cornerName(corner) << " = " << name << std::endl;
+      }
     }
   }
   s << "end" << std::endl;

@@ -16,6 +16,7 @@
 #include <QIcon>
 #include <QList>
 #include <QPixmap>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 
@@ -32,13 +33,13 @@ class Computer : public ComputerConfig
   friend QDataStream &operator<<(QDataStream &outStream, const Computer &computer)
   {
     return outStream << computer.name() << computer.switchCornerSize() << computer.aliases() << computer.modifiers()
-                     << computer.switchCorners() << computer.fixes() << computer.isServer();
+                     << computer.switchCorners() << computer.fixes() << computer.isServer() << computer.layout();
   }
 
   friend QDataStream &operator>>(QDataStream &inStream, Computer &computer)
   {
     return inStream >> computer.m_Name >> computer.m_SwitchCornerSize >> computer.m_Aliases >> computer.m_Modifiers >>
-           computer.m_SwitchCorners >> computer.m_Fixes >> computer.m_isServer;
+           computer.m_SwitchCorners >> computer.m_Fixes >> computer.m_isServer >> computer.m_layout;
   }
 
 public:
@@ -112,6 +113,25 @@ public:
     m_isServer = true;
   }
 
+  //! Where the screen sits in the layout, in pixels of a shared plane, its size the screen's own
+  /*!
+  An empty rect: not placed yet. Screens sharing part of an edge in this plane are where the cursor
+  crosses; screens touching only at a corner cross there.
+  */
+  [[nodiscard]] const QRect &layout() const
+  {
+    return m_layout;
+  }
+  void setLayout(const QRect &layout)
+  {
+    m_layout = layout;
+  }
+  //! Keeps the screen's place in the layout and takes the size its computer reported
+  void setScreenSize(const QSize &size)
+  {
+    m_layout.setSize(size);
+  }
+
   bool operator==(const Computer &computer) const;
 
 protected:
@@ -166,4 +186,5 @@ private:
   QList<bool> m_Fixes{false, false, false, false};
   bool m_Swapped = false;
   bool m_isServer = false;
+  QRect m_layout;
 };

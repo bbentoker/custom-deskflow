@@ -694,6 +694,12 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     }
   } else if (command == "filesReceiving") {
     Q_EMIT filesReceiving(args.section(',', 0, 0).toLongLong(), args.section(',', 1, 1).toLongLong());
+  } else if (command == "screenSize") {
+    // "<width>,<height>,<name>"
+    const auto parts = args.split(QLatin1Char(','));
+    if (parts.size() >= 3) {
+      Q_EMIT screenSizeReported(parts.mid(2).join(QLatin1Char(',')), QSize(parts[0].toInt(), parts[1].toInt()));
+    }
   } else if (command == "fileDrag") {
     // "<press number>:<FileList text in base64>", base64 so a path may hold '='
     const auto colon = args.indexOf(QLatin1Char(':'));

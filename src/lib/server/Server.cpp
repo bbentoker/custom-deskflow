@@ -8,6 +8,8 @@
 
 #include "server/Server.h"
 
+#include <optional>
+
 #include <utility>
 
 #include "base/IEventQueue.h"
@@ -126,6 +128,7 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
 
   // add connection
   addClient(m_primaryClient);
+  sendScreenSizeIpc(m_primaryClient);
 
   // set initial configuration
   setConfig(config);
@@ -295,6 +298,7 @@ void Server::adoptClient(BaseClientProxy *client)
     return;
   }
   LOG_DEBUG("client \"%s\" has connected", getName(client).c_str());
+  sendScreenSizeIpc(client);
   ipcSendConnectionState(deskflow::core::ConnectionState::Connected);
   sendConnectedClientsIpc();
 
@@ -631,7 +635,26 @@ bool Server::hasAnyNeighbor(const BaseClientProxy *client, Direction dir) const
 {
   assert(client != nullptr);
 
-  return m_config->hasNeighbor(getName(client), dir);
+  if (m_config->hasNeighbor(getName(client), dir)) {
+    return true;
+  }
+  // a computer on a corner is reached through either edge next to it
+  using enum Direction;
+  using Corner = Config::Corner;
+  const auto name = getName(client);
+  const auto corner = [&](Corner c) { return !m_config->getCornerNeighbor(name, c).empty(); };
+  switch (dir) {
+  case Left:
+    return corner(Corner::TopLeft) || corner(Corner::BottomLeft);
+  case Right:
+    return corner(Corner::TopRight) || corner(Corner::BottomRight);
+  case Top:
+    return corner(Corner::TopLeft) || corner(Corner::TopRight);
+  case Bottom:
+    return corner(Corner::BottomLeft) || corner(Corner::BottomRight);
+  default:
+    return false;
+  }
 }
 
 BaseClientProxy *Server::getNeighbor(const BaseClientProxy *src, Direction dir, int32_t &x, int32_t &y) const
@@ -679,6 +702,79 @@ BaseClientProxy *Server::getNeighbor(const BaseClientProxy *src, Direction dir, 
   }
 }
 
+void Server::sendScreenSizeIpc(const BaseClientProxy *client) const
+{
+  int32_t x;
+  int32_t y;
+  int32_t w;
+  int32_t h;
+  client->getShape(x, y, w, h);
+  if (w > 0 && h > 0) {
+    // "<width>,<height>,<name>": the name last, as it may hold commas
+    ipcSendToClient(
+        QStringLiteral("screenSize"), QStringLiteral("%1,%2,%3").arg(w).arg(h).arg(QString::fromStdString(getName(client)))
+    );
+  }
+}
+
+BaseClientProxy *Server::mapToCornerNeighbor(const BaseClientProxy *src, Direction srcSide, int32_t &x, int32_t &y) const
+{
+  // how close to a corner the cursor must push past an edge to cross to a computer on that corner
+  constexpr int32_t kCornerZone = 64;
+
+  int32_t sx;
+  int32_t sy;
+  int32_t sw;
+  int32_t sh;
+  src->getShape(sx, sy, sw, sh);
+  const auto zoneX = std::min(kCornerZone, sw / 2);
+  const auto zoneY = std::min(kCornerZone, sh / 2);
+  const bool nearTop = y < sy + zoneY;
+  const bool nearBottom = y >= sy + sh - zoneY;
+  const bool nearLeft = x < sx + zoneX;
+  const bool nearRight = x >= sx + sw - zoneX;
+
+  using enum Direction;
+  using Corner = Config::Corner;
+  std::optional<Corner> corner;
+  if ((srcSide == Left && nearTop) || (srcSide == Top && nearLeft)) {
+    corner = Corner::TopLeft;
+  } else if ((srcSide == Right && nearTop) || (srcSide == Top && nearRight)) {
+    corner = Corner::TopRight;
+  } else if ((srcSide == Left && nearBottom) || (srcSide == Bottom && nearLeft)) {
+    corner = Corner::BottomLeft;
+  } else if ((srcSide == Right && nearBottom) || (srcSide == Bottom && nearRight)) {
+    corner = Corner::BottomRight;
+  }
+  if (!corner) {
+    return nullptr;
+  }
+
+  const auto dstName = m_config->getCornerNeighbor(getName(src), *corner);
+  if (dstName.empty()) {
+    return nullptr;
+  }
+  const auto index = m_clients.find(dstName);
+  if (index == m_clients.end()) {
+    LOG_VERBOSE("ignored \"%s\" on corner %s of \"%s\"", dstName.c_str(), Config::cornerName(*corner), getName(src).c_str());
+    return nullptr;
+  }
+
+  // enter at the destination's opposite corner, a little inside so the cursor does not cross straight back
+  constexpr int32_t kInset = 2;
+  int32_t dx;
+  int32_t dy;
+  int32_t dw;
+  int32_t dh;
+  index->second->getShape(dx, dy, dw, dh);
+  const bool fromLeft = *corner == Corner::TopLeft || *corner == Corner::BottomLeft;
+  const bool fromTop = *corner == Corner::TopLeft || *corner == Corner::TopRight;
+  x = fromLeft ? dx + dw - 1 - kInset : dx + kInset;
+  y = fromTop ? dy + dh - 1 - kInset : dy + kInset;
+  LOG_DEBUG("\"%s\" is on corner %s of \"%s\"", dstName.c_str(), Config::cornerName(*corner), getName(src).c_str());
+  return index->second;
+}
+
 BaseClientProxy *Server::mapToNeighbor(BaseClientProxy *src, Direction srcSide, int32_t &x, int32_t &y) const
 {
   // note -- must be locked on entry
@@ -688,7 +784,8 @@ BaseClientProxy *Server::mapToNeighbor(BaseClientProxy *src, Direction srcSide, 
   // get the first neighbor
   BaseClientProxy *dst = getNeighbor(src, srcSide, x, y);
   if (dst == nullptr) {
-    return nullptr;
+    // no neighbor on this part of the edge: maybe one touching only the nearby corner
+    return mapToCornerNeighbor(src, srcSide, x, y);
   }
 
   // get the source computer's size

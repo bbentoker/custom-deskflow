@@ -10,25 +10,13 @@
 
 #include "common/Hotkey.h"
 #include "common/Settings.h"
+#include "gui/config/ScreenLayout.h"
 
 #include <QAbstractButton>
 #include <QPushButton>
 
 using enum ComputerConfig::SwitchCorner;
 using enum ComputerConfig::Fix;
-
-static const struct
-{
-  int x;
-  int y;
-  const char *name;
-} neighbourDirs[] = {
-    {1, 0, "right"},
-    {-1, 0, "left"},
-    {0, -1, "up"},
-    {0, 1, "down"},
-
-};
 
 const int serverDefaultIndex = 7;
 
@@ -125,6 +113,9 @@ void ServerConfig::recall()
   }
   settings().endArray();
 
+  // screens from a grid layout, or added since: give them a place
+  deskflow::gui::layout::placeUnplaced(computers(), m_columns);
+
   int numHotkeys = settings().beginReadArray("hotkeys");
   for (int i = 0; i < numHotkeys; i++) {
     settings().setArrayIndex(i);
@@ -157,20 +148,9 @@ int ServerConfig::adjacentComputerIndex(int idx, int deltaColumn, int deltaRow) 
 
 QTextStream &operator<<(QTextStream &outStream, const ServerConfig &config)
 {
+  // the crossings are where the screens touch in the layout: part of an edge, or a corner
   outStream << "section: links" << Qt::endl;
-
-  for (int i = 0; const auto &computer : config.computers()) {
-    if (!computer.isNull()) {
-      outStream << "\t" << computer.name() << ":\n";
-      for (const auto &neighbour : std::as_const(neighbourDirs)) {
-        int idx = config.adjacentComputerIndex(i, neighbour.x, neighbour.y);
-        if (idx != -1 && !config.computers()[idx].isNull())
-          outStream << "\t\t" << neighbour.name << " = " << config.computers()[idx].name() << Qt::endl;
-      }
-    }
-    i++;
-  }
-
+  outStream << deskflow::gui::layout::linksSection(config.computers());
   outStream << "end" << Qt::endl << Qt::endl;
 
   outStream << "section: options" << Qt::endl;
@@ -260,6 +240,12 @@ void ServerConfig::addClient(const QString &clientName)
   }
 
   m_computers.addComputerByPriority(Computer(clientName));
+  deskflow::gui::layout::placeUnplaced(m_computers, m_columns);
+}
+
+bool ServerConfig::setScreenSize(const QString &name, const QSize &size)
+{
+  return deskflow::gui::layout::resizeScreen(m_computers, name, size);
 }
 
 void ServerConfig::setConfigFile(const QString &configFile) const

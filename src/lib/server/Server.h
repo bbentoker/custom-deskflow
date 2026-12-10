@@ -259,6 +259,12 @@ private:
   // return nullptr and x,y are not modified.
   BaseClientProxy *mapToNeighbor(BaseClientProxy *, Direction, int32_t &x, int32_t &y) const;
 
+  //! Tells the app \p client's screen size, which its layout editor draws screens at (fork)
+  void sendScreenSizeIpc(const BaseClientProxy *client) const;
+
+  //! The computer touching only the corner the cursor pushes into, placed at its opposite corner (fork)
+  BaseClientProxy *mapToCornerNeighbor(const BaseClientProxy *src, Direction srcSide, int32_t &x, int32_t &y) const;
+
   // adjusts x and y or neither to avoid ending up in a jump zone
   // after entering the client in the given direction.
   void avoidJumpZone(const BaseClientProxy *, Direction, int32_t &x, int32_t &y) const;

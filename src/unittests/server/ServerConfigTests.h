@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
  */
 
+#include "arch/Arch.h"
+
 #include <QTest>
 
 class ServerConfigTests : public QObject
@@ -11,6 +13,7 @@ class ServerConfigTests : public QObject
   Q_OBJECT
 private Q_SLOTS:
   void equalityCheck();
+  void readsPartialAndCornerLinks();
   void equalityCheck_diff_options();
   void equalityCheck_diff_alias();
   void equalityCheck_diff_filters();
@@ -18,4 +21,7 @@ private Q_SLOTS:
   void equalityCheck_diff_neighbours1();
   void equalityCheck_diff_neighbours2();
   void equalityCheck_diff_neighbours3();
+
+private:
+  Arch m_arch;
 };

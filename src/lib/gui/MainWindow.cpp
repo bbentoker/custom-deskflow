@@ -299,6 +299,14 @@ void MainWindow::connectSlots()
     );
   });
 
+  // the layout editor draws each screen at the size its computer reported
+  connect(&m_coreProcess, &CoreProcess::screenSizeReported, this, [this](const QString &name, const QSize &size) {
+    if (m_serverConfig.setScreenSize(name, size)) {
+      qDebug().noquote() << "screen size of" << name << "is" << size.width() << "x" << size.height();
+      m_serverConfig.commit();
+    }
+  });
+
 #if defined(Q_OS_MACOS)
   connect(&m_coreProcess, &CoreProcess::fileDragRequested, this, [](const QStringList &paths, qint64 pressNumber) {
     std::vector<std::string> list;

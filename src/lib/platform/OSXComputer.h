@@ -358,4 +358,8 @@ private:
   std::atomic<double> m_watchButtonsUntil{0};
   // the next left release ends a drag of another computer's files
   std::atomic<bool> m_macDragActive{false};
+
+  // where the cursor is frozen while on a client (see leave()); macOS sometimes lets it go, and
+  // then it moves on the Mac too: it is frozen again there
+  CGPoint m_frozenAt{0, 0};
 };

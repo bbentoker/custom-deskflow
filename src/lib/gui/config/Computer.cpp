@@ -27,6 +27,11 @@ void Computer::loadSettings(QSettingsProxy &settings)
   if (name.isEmpty())
     return;
 
+  m_layout = QRect(
+      settings.value("layoutX", 0).toInt(), settings.value("layoutY", 0).toInt(), settings.value("layoutWidth", 0).toInt(),
+      settings.value("layoutHeight", 0).toInt()
+  );
+
   setModifier(Alt, modifierValueFromString(Settings::value(Settings::Computer::ModifierAlt.arg(name)).toString()));
   setModifier(AltGr, modifierValueFromString(Settings::value(Settings::Computer::ModifierAltGr.arg(name)).toString()));
   setModifier(Ctrl, modifierValueFromString(Settings::value(Settings::Computer::ModifierCtrl.arg(name)).toString()));
@@ -60,6 +65,11 @@ void Computer::saveSettings(QSettingsProxy &settings) const
 
   if (computerName.isEmpty())
     return;
+
+  settings.setValue("layoutX", m_layout.x());
+  settings.setValue("layoutY", m_layout.y());
+  settings.setValue("layoutWidth", m_layout.width());
+  settings.setValue("layoutHeight", m_layout.height());
 
   Settings::setValue(Settings::Computer::Name.arg(computerName), computerName);
   Settings::setValue(Settings::Computer::Aliases.arg(computerName), m_Aliases);
@@ -116,5 +126,6 @@ bool Computer::operator==(const Computer &computer) const
 {
   return m_Name == computer.m_Name && m_Aliases == computer.m_Aliases && m_Modifiers == computer.m_Modifiers &&
          m_SwitchCorners == computer.m_SwitchCorners && m_SwitchCornerSize == computer.m_SwitchCornerSize &&
-         m_Fixes == computer.m_Fixes && m_Swapped == computer.m_Swapped && m_isServer == computer.m_isServer;
+         m_Fixes == computer.m_Fixes && m_Swapped == computer.m_Swapped && m_isServer == computer.m_isServer &&
+         m_layout == computer.m_layout;
 }

@@ -850,6 +850,9 @@ void OSXComputer::leave()
     // a client (onMouseMove reads raw deltas instead). must follow hideCursor(),
     // which re-associates. re-coupled in enter()/disable().
     CGAssociateMouseAndMouseCursorPosition(false);
+    CGEventRef now = CGEventCreate(nullptr);
+    m_frozenAt = CGEventGetLocation(now);
+    CFRelease(now);
   }
 
   // a copy made since the last poll would otherwise wait until the pointer comes back
@@ -1823,6 +1826,16 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
   case kCGEventMouseMoved:
     // off-computer the cursor is frozen (see leave()), so fall through to consume
     // the move below instead of returning (leaking) it to local apps.
+    if (!computer->m_isOnComputer && computer->m_isPrimary) {
+      // macOS sometimes couples the mouse to the cursor again (another app, a system gesture):
+      // the Mac's cursor would then move along with the client's. Freeze it again where it was.
+      const CGPoint at = CGEventGetLocation(event);
+      if (std::abs(at.x - computer->m_frozenAt.x) > 1 || std::abs(at.y - computer->m_frozenAt.y) > 1) {
+        LOG_DEBUG("cursor came loose while on a client, freezing it again");
+        CGAssociateMouseAndMouseCursorPosition(false);
+        CGWarpMouseCursorPosition(computer->m_frozenAt);
+      }
+    }
     computer->onMouseMove(event);
     break;
   case kCGEventScrollWheel:

@@ -57,6 +57,9 @@ public:
   bool useExternalConfig() const;
   void addClient(const QString &clientName);
 
+  //! Takes the screen size \p name reported, keeping its place in the layout; false if unchanged
+  bool setScreenSize(const QString &name, const QSize &size);
+
 private:
   void recall();
   void setupComputers();

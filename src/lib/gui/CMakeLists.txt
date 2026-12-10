@@ -40,6 +40,8 @@ add_library(${target} STATIC
   config/Computer.h
   config/ComputerList.cpp
   config/ComputerList.h
+  config/ScreenLayout.cpp
+  config/ScreenLayout.h
   config/ServerConfig.cpp
   config/ServerConfig.h
   core/CoreProcess.cpp
@@ -99,6 +101,8 @@ add_library(${target} STATIC
   validators/IpAddressValidator.h
   widgets/ComputerSetupView.cpp
   widgets/ComputerSetupView.h
+  widgets/ScreenLayoutView.cpp
+  widgets/ScreenLayoutView.h
   widgets/FingerprintPreview.cpp
   widgets/FingerprintPreview.h
   widgets/KeySequenceWidget.cpp
