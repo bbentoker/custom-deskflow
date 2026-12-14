@@ -103,6 +103,8 @@ public:
   void startFileDrag(const std::string &list) override;
   void finishFileDrag(const std::string &list) override;
   void postDragRelease();
+  //! Reads the copied files once, so a macOS permission prompt comes while the cursor is on the Mac
+  void preflightCopiedFiles() const;
 
   void waitForCarbonLoop() const;
 

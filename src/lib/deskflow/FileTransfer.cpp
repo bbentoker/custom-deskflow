@@ -19,6 +19,9 @@
 #include <chrono>
 #include <cstring>
 #include <set>
+#include <memory>
+#include <thread>
+#include <future>
 
 namespace fs = std::filesystem;
 using namespace deskflow::filelist;
@@ -73,6 +76,27 @@ std::string uniqueTopLevel(const std::string &name, std::set<std::string> &taken
 QByteArray describe(uint64_t bytes, qint64 ms)
 {
   return ClipboardChunk::describeTransfer(static_cast<size_t>(bytes), ms);
+}
+
+// opens each file, or lists each folder, on another thread; false if that takes longer than a moment,
+// which on macOS means it is waiting for the user to allow it
+bool readableWithoutWaiting(const std::vector<std::string> &paths)
+{
+  auto done = std::make_shared<std::promise<void>>();
+  auto future = done->get_future();
+  std::thread([paths, done] {
+    for (const auto &path : paths) {
+      std::error_code ec;
+      const auto p = fromUtf8(path);
+      if (fs::is_directory(p, ec)) {
+        fs::directory_iterator it(p, ec);
+      } else {
+        std::ifstream probe(p, std::ios::binary);
+      }
+    }
+    done->set_value();
+  }).detach();
+  return future.wait_for(std::chrono::milliseconds(1500)) == std::future_status::ready;
 }
 
 } // namespace
@@ -251,6 +275,16 @@ void FileTransfer::onRequest()
   if (m_serve.active) {
     LOG_DEBUG("file transfer %u replaced by a new request", m_serve.id);
     stopServing({});
+  }
+
+  // macOS may stop to ask the user before files in Downloads, Desktop or Documents are read; waiting
+  // here would stop this whole program (and on a Mac with the cursor away, the input to answer it)
+  if (!list.empty() && !readableWithoutWaiting(decode(list))) {
+    LOG_WARN("reading the copied files waits for a permission, not sending them now");
+    std::string reason = "the computer that copied them is asking for permission to read them: allow it there, then "
+                         "copy again";
+    ProtocolUtil::writef(m_stream, kMsgDFileError, id, &reason);
+    return;
   }
 
   if (list.empty() || (list != m_offer && list != m_dragOffer)) {

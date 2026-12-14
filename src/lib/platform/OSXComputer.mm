@@ -36,6 +36,8 @@
 #include "platform/OSXPasteboardPeeker.h"
 #include "platform/OSXScreenSaver.h"
 
+#include <filesystem>
+#include <fstream>
 #include <AppKit/NSEvent.h>
 #include <AppKit/NSPasteboard.h>
 #include <AvailabilityMacros.h>
@@ -903,6 +905,7 @@ void OSXComputer::checkClipboards()
   LOG_VERBOSE("checking clipboard");
   if (m_pasteboard.synchronize()) {
     LOG_DEBUG("clipboard changed");
+    preflightCopiedFiles();
     sendClipboardEvent(EventTypes::ClipboardGrabbed, kClipboardClipboard);
   }
 }
@@ -1829,7 +1832,10 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
     if (!computer->m_isOnComputer && computer->m_isPrimary) {
       // macOS sometimes couples the mouse to the cursor again (another app, a system gesture):
       // the Mac's cursor would then move along with the client's. Freeze it again where it was.
-      const CGPoint at = CGEventGetLocation(event);
+      // where the cursor really is: an event's location follows the mouse even while the cursor is frozen
+      CGEventRef now = CGEventCreate(nullptr);
+      const CGPoint at = CGEventGetLocation(now);
+      CFRelease(now);
       if (std::abs(at.x - computer->m_frozenAt.x) > 1 || std::abs(at.y - computer->m_frozenAt.y) > 1) {
         LOG_DEBUG("cursor came loose while on a client, freezing it again");
         CGAssociateMouseAndMouseCursorPosition(false);
@@ -1960,6 +1966,49 @@ void OSXComputer::waitForCarbonLoop() const
   LOG_DEBUG("carbon loop ready");
 }
 
+namespace {
+
+// opens each file, or lists each folder, so macOS asks now for any permission reading them needs
+void touchFiles(const std::vector<std::string> &paths)
+{
+  for (const auto &path : paths) {
+    std::error_code ec;
+    const auto p = deskflow::filelist::fromUtf8(path);
+    if (std::filesystem::is_directory(p, ec)) {
+      std::filesystem::directory_iterator it(p, ec);
+    } else {
+      std::ifstream probe(p, std::ios::binary);
+    }
+  }
+}
+
+} // namespace
+
+void OSXComputer::preflightCopiedFiles() const
+{
+  // Reading files in Downloads, Desktop or Documents needs the user's OK. macOS asks when the core
+  // first reads one; if that happened while the cursor is on a client, the Mac would ignore the
+  // input needed to answer (the core waits for the answer), so ask now, while the cursor is here.
+  if (!m_isOnComputer) {
+    return;
+  }
+  std::vector<std::string> paths;
+  @autoreleasepool {
+    NSArray<NSURL *> *urls = [[NSPasteboard generalPasteboard] readObjectsForClasses:@[ [NSURL class] ]
+                                                                            options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+    for (NSURL *url in urls) {
+      NSURL *pathUrl = url.filePathURL;
+      if (pathUrl != nil && pathUrl.path != nil) {
+        paths.emplace_back(pathUrl.path.UTF8String);
+      }
+    }
+  }
+  if (!paths.empty()) {
+    LOG_DEBUG("checking read access to %zu copied files", paths.size());
+    touchFiles(paths);
+  }
+}
+
 bool OSXComputer::getDraggedFiles(std::string &list) const
 {
   if (m_dragCountAtPress < 0 || !CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, kCGMouseButtonLeft)) {
@@ -1985,6 +2034,8 @@ bool OSXComputer::getDraggedFiles(std::string &list) const
     }
     list = deskflow::filelist::encode(paths);
     LOG_DEBUG("left button drags %zu files", paths.size());
+    // still on the Mac: any permission prompt can be answered (see preflightCopiedFiles)
+    touchFiles(paths);
     return true;
   }
 }
