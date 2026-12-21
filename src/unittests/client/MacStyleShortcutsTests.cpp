@@ -215,19 +215,19 @@ void MacStyleShortcutsTests::test_optionCharsGetAlt()
   QCOMPARE(fmt(m.keyDown(kKeyShift_L, kShf, kShift)), lines({"v Shift m01"}));
 }
 
-void MacStyleShortcutsTests::test_optionTabIsTaskView()
+void MacStyleShortcutsTests::test_optionTabIsAltTab()
 {
   MacStyleShortcuts m;
   m.keyDown(kKeyAlt_L, kAlt, 58);
-  QCOMPARE(fmt(m.keyDown(kKeyTab, kAlt, kTab)), lines({"v Win m10", "v Tab m10"}));
-  QCOMPARE(fmt(m.keyUp(kKeyTab, kAlt, kTab)), lines({"^ Tab m10"}));
-  QCOMPARE(fmt(m.keyUp(kKeyAlt_L, 0, 58)), lines({"^ Win m00"}));
+  QCOMPARE(fmt(m.keyDown(kKeyTab, kAlt, kTab)), lines({"v Alt m04", "v Tab m04"}));
+  QCOMPARE(fmt(m.keyUp(kKeyTab, kAlt, kTab)), lines({"^ Tab m04"}));
+  QCOMPARE(fmt(m.keyUp(kKeyAlt_L, 0, 58)), lines({"^ Alt m00"}));
   QVERIFY(!m.active());
   // with Shift
   m.keyDown(kKeyAlt_L, kAlt, 58);
-  QCOMPARE(fmt(m.keyDown(kKeyLeftTab, kAlt | kShf, kTab)), lines({"v Win m11", "v LeftTab m11"}));
-  QCOMPARE(fmt(m.keyUp(kKeyLeftTab, kAlt | kShf, kTab)), lines({"^ LeftTab m11"}));
-  QCOMPARE(fmt(m.keyUp(kKeyAlt_L, kShf, 58)), lines({"^ Win m01"}));
+  QCOMPARE(fmt(m.keyDown(kKeyLeftTab, kAlt | kShf, kTab)), lines({"v Alt m05", "v LeftTab m05"}));
+  QCOMPARE(fmt(m.keyUp(kKeyLeftTab, kAlt | kShf, kTab)), lines({"^ LeftTab m05"}));
+  QCOMPARE(fmt(m.keyUp(kKeyAlt_L, kShf, 58)), lines({"^ Alt m01"}));
 }
 
 void MacStyleShortcutsTests::test_optionTapIsAltTap()
@@ -290,23 +290,23 @@ void MacStyleShortcutsTests::test_cmdShiftSIsScreenshot()
 
 void MacStyleShortcutsTests::test_cmdAndOptionTab()
 {
-  // Command becomes Alt, Option becomes Win: Win+Alt+Tab. Each is released by its own key.
+  // Command and Option both become Alt: pressed once, released with the last owner.
   MacStyleShortcuts m;
   m.keyDown(kKeySuper_L, kSuper, kCmd);
   m.keyDown(kKeyAlt_L, kSuper | kAlt, 58);
-  QCOMPARE(fmt(m.keyDown(kKeyTab, kSuper | kAlt, kTab)), lines({"v Alt m04", "v Win m14", "v Tab m14"}));
-  QCOMPARE(fmt(m.keyUp(kKeyAlt_L, kSuper, 58)), lines({"^ Win m04"}));
+  QCOMPARE(fmt(m.keyDown(kKeyTab, kSuper | kAlt, kTab)), lines({"v Alt m04", "v Tab m04"}));
+  QCOMPARE(fmt(m.keyUp(kKeyAlt_L, kSuper, 58)), lines({}));
   QCOMPARE(fmt(m.keyUp(kKeySuper_L, 0, kCmd)), lines({"^ Alt m00"}));
   m.releaseAll();
   QVERIFY(!m.active());
 }
 
-void MacStyleShortcutsTests::test_releaseAllWhileOptionIsWin()
+void MacStyleShortcutsTests::test_releaseAllWhileOptionIsAlt()
 {
   MacStyleShortcuts m;
   m.keyDown(kKeyAlt_L, kAlt, 58);
   m.keyDown(kKeyTab, kAlt, kTab);
-  QCOMPARE(fmt(m.releaseAll()), lines({"^ Tab m00", "^ Win m00"}));
+  QCOMPARE(fmt(m.releaseAll()), lines({"^ Tab m00", "^ Alt m00"}));
   QVERIFY(!m.active());
 }
 

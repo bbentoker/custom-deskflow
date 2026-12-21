@@ -98,9 +98,7 @@ KeyModifierMask MacStyleShortcuts::outMask(KeyModifierMask in) const
     mask |= KeyModifierSuper;
   else if (m_ctrl == CtrlState::RealCtrl)
     mask |= KeyModifierControl;
-  if (m_alt == AltState::Win)
-    mask |= KeyModifierSuper;
-  else if (m_alt == AltState::Alt)
+  if (m_alt == AltState::Alt)
     mask |= KeyModifierAlt;
   return mask;
 }
@@ -229,13 +227,8 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyDown(KeyID id, KeyModifierMask 
   }
 
   if (m_alt == AltState::Pending) {
-    if (isTab(id)) {
-      m_alt = AltState::Win;
-      press(ModSuper, OwnerOpt, m_altButton, mask, out);
-    } else {
-      m_alt = AltState::Alt;
-      press(ModAlt, OwnerOpt, m_altButton, mask, out, m_altId);
-    }
+    m_alt = AltState::Alt;
+    press(ModAlt, OwnerOpt, m_altButton, mask, out, m_altId);
   }
 
   if (touched)
@@ -306,8 +299,6 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyUp(KeyID id, KeyModifierMask ma
       press(ModAlt, OwnerOpt, button, mask, out, m_altId);
       m_alt = AltState::None;
       release(ModAlt, OwnerOpt, mask, out);
-    } else if (was == AltState::Win) {
-      release(ModSuper, OwnerOpt, mask, out);
     } else {
       release(ModAlt, OwnerOpt, mask, out);
     }

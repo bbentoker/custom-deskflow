@@ -22,11 +22,11 @@ private Q_SLOTS:
   void test_releaseAllOnLeave();
   void test_gestureButtonsBypass();
   void test_optionCharsGetAlt();
-  void test_optionTabIsTaskView();
+  void test_optionTabIsAltTab();
   void test_optionTapIsAltTap();
   void test_altGrUntouched();
   void test_cmdShiftSIsScreenshot();
   void test_cmdAndOptionTab();
-  void test_releaseAllWhileOptionIsWin();
+  void test_releaseAllWhileOptionIsAlt();
   void test_cmdAndCtrlTogether();
 };

@@ -25,9 +25,8 @@
  * Control is the Windows key, also lazy: Control alone taps Win (Start), Control+Tab
  * keeps a real Control, any other key gets Win.
  *
- * Option (plain Alt, not AltGr) is lazy too: Option+Tab / Option+Shift+Tab turns Option into
- * the Windows key (Win+Tab = Task View, Alt+Tab belongs to Command+Tab). Any other key
- * presses a real Alt first (same Alt_L / Alt_R as it arrived), so Option characters
+ * Option (plain Alt, not AltGr) is lazy too: the first key after it (Tab included, so
+ * Option+Tab is Alt+Tab) presses a real Alt first (same Alt_L / Alt_R as it arrived), so Option characters
  * (Option+Q = '@' on a Turkish layout) and Option+arrows work as before. Option tapped
  * alone presses and releases Alt (Windows' menu-bar tap). AltGr is never touched.
  * Command+Shift+S turns Command into the Windows key (Win+Shift+S = screenshot);
@@ -36,7 +35,7 @@
  * If Command, Control and Option are held, each is resolved by the rules above for the
  * same key, in the order Command, Control, Option. If several resolve to the same output
  * modifier it is pressed once and released when its last owner is released. Example:
- * Command+Option+Tab gives Alt (Command) plus Win (Option), so Win+Alt+Tab.
+ * Command+Option+Tab gives Alt for both, pressed once, so Alt+Tab.
  */
 class MacStyleShortcuts
 {
@@ -94,7 +93,6 @@ private:
   {
     None,
     Pending,
-    Win,
     Alt
   };
   enum OutMod
