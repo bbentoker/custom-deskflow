@@ -142,6 +142,7 @@ MainWindow::MainWindow()
   connectSlots();
   setupTrayIcon();
   updateComputerName();
+  updateMacStyleButton();
   setHelpFilePath();
 
   qDebug().noquote() << "active settings path:" << Settings::settingsPath();
@@ -350,6 +351,7 @@ void MainWindow::connectSlots()
 
   connect(ui->btnSaveServerConfig, &QPushButton::clicked, this, &MainWindow::saveServerConfig);
   connect(ui->btnConfigureServer, &QPushButton::clicked, this, [this] { showConfigureServer(""); });
+  connect(ui->btnMacStyleShortcuts, &QPushButton::clicked, this, &MainWindow::toggleMacStyleShortcuts);
   connect(ui->btnConfigureClient, &QPushButton::clicked, this, [this] { showConfigureClient(); });
   connect(ui->lblComputerName, &QLabel::linkActivated, this, &MainWindow::openSettings);
 
@@ -409,8 +411,13 @@ void MainWindow::settingsChanged(const QString &key)
     return;
   }
 
-  if (key == Settings::Core::ComputerName)
+  if (key == Settings::Core::ComputerName) {
     updateComputerName();
+    updateMacStyleButton();
+  }
+
+  if (key.startsWith(QStringLiteral("computer_")) && key.endsWith(QStringLiteral("/macStyleShortcuts")))
+    updateMacStyleButton();
 
   if ((key == Settings::Security::Certificate) || (key == Settings::Security::KeySize) ||
       (key == Settings::Security::TlsEnabled) || (key == Settings::Security::CheckPeers)) {
@@ -570,6 +577,83 @@ void MainWindow::resetCore()
   m_coreProcess.restart();
 }
 
+namespace {
+// Every computer in the server layout except this one
+QStringList otherComputerNames(const ServerConfig &config)
+{
+  const auto self = Settings::value(Settings::Core::ComputerName).toString();
+  QStringList names;
+  for (const auto &computer : config.computers()) {
+    if (!computer.isNull() && computer.name() != self && !names.contains(computer.name()))
+      names.append(computer.name());
+  }
+  return names;
+}
+
+bool macStyleShortcutsOn(const QString &name)
+{
+  return Settings::value(Settings::Computer::MacStyleShortcuts.arg(name)).toBool();
+}
+} // namespace
+
+void MainWindow::updateMacStyleButton()
+{
+  const auto names = otherComputerNames(m_serverConfig);
+  QStringList on;
+  for (const auto &name : names) {
+    if (macStyleShortcutsOn(name))
+      on.append(name);
+  }
+
+  const bool all = !names.isEmpty() && on.size() == names.size();
+  QString tip;
+  if (names.isEmpty())
+    tip = tr("Add another computer in Configure Server first.");
+  else if (all)
+    tip = tr("Mac-style shortcuts are on for %1. ⌘Tab switches windows, ⌘C copies, ⌃ is the Windows key. "
+             "Click to turn off.")
+              .arg(names.join(QStringLiteral(", ")));
+  else if (on.isEmpty())
+    tip = tr("Mac-style shortcuts are off. Click to make ⌘ work like on a Mac on %1: ⌘Tab switches windows, "
+             "⌘C copies, ⌃ is the Windows key.")
+              .arg(names.join(QStringLiteral(", ")));
+  else
+    tip = tr("Mac-style shortcuts are on for %1 only. Click to turn them on for all.")
+              .arg(on.join(QStringLiteral(", ")));
+
+  ui->btnMacStyleShortcuts->setEnabled(!names.isEmpty());
+  ui->btnMacStyleShortcuts->setToolTip(tip);
+  ui->btnMacStyleShortcuts->setStyleSheet(
+      all ? QStringLiteral("QPushButton:checked { background-color: palette(highlight); "
+                           "color: palette(highlighted-text); }")
+          : QString()
+  );
+  const QSignalBlocker blocker(ui->btnMacStyleShortcuts);
+  ui->btnMacStyleShortcuts->setChecked(all);
+}
+
+void MainWindow::toggleMacStyleShortcuts()
+{
+  const auto names = otherComputerNames(m_serverConfig);
+  if (names.isEmpty()) {
+    updateMacStyleButton();
+    return;
+  }
+
+  bool all = true;
+  for (const auto &name : names)
+    all = all && macStyleShortcutsOn(name);
+
+  // all on -> all off, otherwise all on
+  for (const auto &name : names)
+    Settings::setValue(Settings::Computer::MacStyleShortcuts.arg(name), !all);
+  Settings::save();
+
+  updateMacStyleButton();
+  if (m_coreProcess.isStarted() && m_coreProcess.mode() == Settings::CoreMode::Server)
+    m_coreProcess.restart();
+}
+
 void MainWindow::showMyFingerprint()
 {
   FingerprintDialog fingerprintDialog(this, m_fingerprint);
@@ -629,6 +713,8 @@ void MainWindow::updateModeControls()
 
   if (isServer || isClient)
     updateModeControlLabels();
+
+  updateMacStyleButton();
 }
 
 void MainWindow::updateModeControlLabels()
@@ -1190,7 +1276,9 @@ void MainWindow::showConfigureServer(const QString &message)
 {
   ServerConfigDialog dialog(this, serverConfig());
   dialog.message(message);
-  if ((dialog.exec() == QDialog::Accepted) && m_coreProcess.isStarted()) {
+  const bool accepted = dialog.exec() == QDialog::Accepted;
+  updateMacStyleButton();
+  if (accepted && m_coreProcess.isStarted()) {
     m_coreProcess.restart();
   }
 }

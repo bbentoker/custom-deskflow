@@ -102,6 +102,8 @@ private:
   void stopCore();
   bool saveServerConfig();
   void resetCore();
+  void toggleMacStyleShortcuts();
+  void updateMacStyleButton();
 
   void showMyFingerprint();
   void updateSecurityIcon(bool visible);
