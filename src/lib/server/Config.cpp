@@ -118,6 +118,10 @@ bool Config::addComputer(const std::string &name)
     superModifier = kModifierNameSuper;
   addOption(name, kOptionModifierMapForSuper, modifierIDValueFromString(superModifier));
 
+  addOption(
+      name, kOptionMacStyleShortcuts, Settings::value(Settings::Computer::MacStyleShortcuts.arg(computer)).toBool()
+  );
+
   return true;
 }
 

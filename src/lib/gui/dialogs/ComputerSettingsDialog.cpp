@@ -51,6 +51,17 @@ ComputerSettingsDialog::ComputerSettingsDialog(QWidget *parent, Computer *comput
   ui->comboSuper->setCurrentIndex(m_computer->modifier(static_cast<int>(KeyboardModifier::Super)));
   ui->comboAltGr->setCurrentIndex(m_computer->modifier(static_cast<int>(KeyboardModifier::AltGr)));
 
+  ui->chkMacStyleShortcuts->setChecked(
+      Settings::value(Settings::Computer::MacStyleShortcuts.arg(m_computer->name())).toBool()
+  );
+  // the option overrides the Ctrl and Super modifier settings
+  const auto updateMacStyle = [this](bool on) {
+    ui->comboCtrl->setEnabled(!on);
+    ui->comboSuper->setEnabled(!on);
+  };
+  connect(ui->chkMacStyleShortcuts, &QCheckBox::toggled, this, updateMacStyle);
+  updateMacStyle(ui->chkMacStyleShortcuts->isChecked());
+
   ui->chkDeadTopLeft->setChecked(m_computer->switchCorner(static_cast<int>(TopLeft)));
   ui->chkDeadTopRight->setChecked(m_computer->switchCorner(static_cast<int>(TopRight)));
   ui->chkDeadBottomLeft->setChecked(m_computer->switchCorner(static_cast<int>(BottomLeft)));
@@ -122,6 +133,9 @@ void ComputerSettingsDialog::accept()
   m_computer->setFix(ScrollLock, ui->chkFixScrollLock->isChecked());
   m_computer->setFix(XTest, ui->chkFixXTest->isChecked());
 
+  Settings::setValue(
+      Settings::Computer::MacStyleShortcuts.arg(m_computer->name()), ui->chkMacStyleShortcuts->isChecked()
+  );
   Settings::setValue(Settings::Computer::WeakX11Focus.arg(m_computer->name()), ui->chkWeakX11Focus->isChecked());
 
   QDialog::accept();

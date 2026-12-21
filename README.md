@@ -49,6 +49,10 @@ The server's layout is a canvas, like the displays in macOS Settings. Each compu
 
 When the server's IP address changes, type the new one and click Connect: the client restarts with it. Or let it find the server itself: with TLS and fingerprint checks on, the server announces itself on the local network (UDP, same port number as the connection), and a client that cannot connect for a few seconds switches to a server whose fingerprint it already trusts. Settings: `server/announce` and `client/autoFindServer`, both on by default.
 
+### Mac-style shortcuts
+
+A per-computer option for a Windows PC driven from a Mac keyboard (Computer settings, under Modifier keys). With it on, ⌘ works like on a Mac: ⌘Tab switches windows (Alt+Tab), ⌘C copies (Ctrl+C), ⌘Q closes a window (Alt+F4), ⌘Space opens search, ⌘M minimizes. ⌃ becomes the Windows key (⌃ alone opens Start, ⌃L locks). ⌃Tab stays Ctrl+Tab. It overrides the Ctrl and Super modifier settings; ⌥ is untouched. The client does the translation, so the PC needs this fork.
+
 ## Status
 
 This is a personal project, shared as is.

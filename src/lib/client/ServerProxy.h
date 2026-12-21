@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "client/MacStyleShortcuts.h"
 #include "common/Enums.h"
 #include "deskflow/ClipboardChunk.h"
 #include "deskflow/ClipboardSender.h"
@@ -94,7 +95,14 @@ protected:
 
   void resetKeepAliveAlarm();
 
+public:
+  //! Releases every key the Mac-style shortcuts translation holds down on this computer
+  void releaseMacStyleKeys();
+
 private:
+  // Mac-style shortcuts: send the translated events to the client
+  void sendMacStyle(const MacStyleShortcuts::Outputs &outputs, const std::string &lang);
+
   // if compressing mouse motion then send the last motion now
   void flushCompressedMouse();
 
@@ -148,6 +156,9 @@ private:
   bool m_ignoreMouse = false;
 
   KeyModifierID m_modifierTranslationTable[kKeyModifierIDLast];
+
+  bool m_macStyleShortcuts = false;
+  MacStyleShortcuts m_macStyle;
 
   double m_keepAliveAlarm = 0.0;
   EventQueueTimer *m_keepAliveAlarmTimer = nullptr;

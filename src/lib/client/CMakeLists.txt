@@ -14,6 +14,8 @@ add_library(client STATIC
   ServerProxy1_8.h
   ServerProxy1_9.cpp
   ServerProxy1_9.h
+  MacStyleShortcuts.cpp
+  MacStyleShortcuts.h
 )
 
 target_link_libraries(client PUBLIC common)

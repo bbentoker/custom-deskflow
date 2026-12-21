@@ -522,8 +522,44 @@ void ServerProxy::leave()
   // send last mouse motion
   flushCompressedMouse();
 
+  // no Alt, Control or Windows key may stay held on this computer
+  releaseMacStyleKeys();
+
   // forward
   m_client->leave();
+}
+
+void ServerProxy::releaseMacStyleKeys()
+{
+  if (m_macStyle.active())
+    sendMacStyle(m_macStyle.releaseAll(), std::string());
+}
+
+void ServerProxy::sendMacStyle(const MacStyleShortcuts::Outputs &outputs, const std::string &lang)
+{
+  using Type = MacStyleShortcuts::Output::Type;
+  const KeyModifierMask macBits = KeyModifierSuper | KeyModifierControl;
+  for (const auto &out : outputs) {
+    KeyID id = out.id;
+    KeyModifierMask mask = out.mask;
+    if (!out.final) {
+      // Super and Control bits are already translated by the Mac-style shortcuts; the other modifiers go through the table
+      id = translateKey(id);
+      mask = translateModifierMask(mask & ~macBits) | (mask & macBits);
+    }
+    LOG_VERBOSE("mac-style key type=%d id=0x%08x, mask=0x%04x, button=0x%04x", static_cast<int>(out.type), id, mask, out.button);
+    switch (out.type) {
+    case Type::Down:
+      m_client->keyDown(id, mask, out.button, out.final ? std::string() : lang);
+      break;
+    case Type::Repeat:
+      m_client->keyRepeat(id, mask, out.count, out.button, out.final ? std::string() : lang);
+      break;
+    case Type::Up:
+      m_client->keyUp(id, mask, out.button);
+      break;
+    }
+  }
 }
 
 void ServerProxy::setClipboard()
@@ -583,6 +619,11 @@ void ServerProxy::keyDown(uint16_t id, uint16_t mask, uint16_t button, const std
 {
   flushCompressedMouse();
 
+  if (m_macStyleShortcuts) {
+    sendMacStyle(m_macStyle.keyDown(static_cast<KeyID>(id), static_cast<KeyModifierMask>(mask), button), lang);
+    return;
+  }
+
   KeyID id2 = translateKey(static_cast<KeyID>(id));
   KeyModifierMask mask2 = translateModifierMask(static_cast<KeyModifierMask>(mask));
   if (id2 != static_cast<KeyID>(id) || mask2 != static_cast<KeyModifierMask>(mask))
@@ -594,6 +635,13 @@ void ServerProxy::keyDown(uint16_t id, uint16_t mask, uint16_t button, const std
 void ServerProxy::keyRepeat(uint16_t id, uint16_t mask, uint16_t count, uint16_t button, const std::string &lang)
 {
   flushCompressedMouse();
+
+  if (m_macStyleShortcuts) {
+    sendMacStyle(
+        m_macStyle.keyRepeat(static_cast<KeyID>(id), static_cast<KeyModifierMask>(mask), count, button), lang
+    );
+    return;
+  }
 
   KeyID id2 = translateKey(static_cast<KeyID>(id));
   KeyModifierMask mask2 = translateModifierMask(static_cast<KeyModifierMask>(mask));
@@ -614,6 +662,11 @@ void ServerProxy::keyUp()
   uint16_t button;
   ProtocolUtil::readf(m_stream, kMsgDKeyUp + 4, &id, &mask, &button);
   LOG_VERBOSE("recv key up id=0x%08x, mask=0x%04x, button=0x%04x", id, mask, button);
+
+  if (m_macStyleShortcuts) {
+    sendMacStyle(m_macStyle.keyUp(static_cast<KeyID>(id), static_cast<KeyModifierMask>(mask), button), std::string());
+    return;
+  }
 
   // translate
   KeyID id2 = translateKey(static_cast<KeyID>(id));
@@ -747,6 +800,10 @@ void ServerProxy::resetOptions()
   // parse
   LOG_VERBOSE("recv reset options");
 
+  // release what the Mac-style shortcuts hold, then switch them off
+  releaseMacStyleKeys();
+  m_macStyleShortcuts = false;
+
   // forward
   m_client->resetOptions();
 
@@ -789,6 +846,11 @@ void ServerProxy::setOptions()
       id = kKeyModifierIDMeta;
     } else if (options[i] == kOptionModifierMapForSuper) {
       id = kKeyModifierIDSuper;
+    } else if (options[i] == kOptionMacStyleShortcuts) {
+      const bool on = options[i + 1] != 0;
+      if (!on)
+        releaseMacStyleKeys();
+      m_macStyleShortcuts = on;
     } else if (options[i] == kOptionHeartbeat) {
       // update keep alive
       setKeepAliveRate(1.0e-3 * static_cast<double>(options[i + 1]));

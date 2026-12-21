@@ -415,6 +415,33 @@
             </item>
            </widget>
           </item>
+          <item row="10" column="0" colspan="2">
+           <layout class="QVBoxLayout" name="layoutMacStyle">
+            <item>
+             <widget class="QCheckBox" name="chkMacStyleShortcuts">
+              <property name="toolTip">
+               <string>For a Windows computer controlled from a Mac keyboard. Overrides the Ctrl and Super settings.</string>
+              </property>
+              <property name="text">
+               <string>Mac-style shortcuts</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="lblMacStyleHelp">
+              <property name="text">
+               <string>⌘ works like on a Mac: ⌘Tab switches windows, ⌘C copies. ⌃ is the Windows key.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <property name="styleSheet">
+               <string notr="true">color: gray;</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
          </layout>
         </widget>
        </item>
@@ -759,6 +786,7 @@
   <tabstop>comboCtrl</tabstop>
   <tabstop>comboSuper</tabstop>
   <tabstop>comboAltGr</tabstop>
+  <tabstop>chkMacStyleShortcuts</tabstop>
   <tabstop>comboAlt</tabstop>
   <tabstop>chkDeadTopLeft</tabstop>
   <tabstop>chkDeadTopRight</tabstop>

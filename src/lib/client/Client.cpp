@@ -565,6 +565,7 @@ void Client::cleanupComputer()
 {
   if (m_server != nullptr) {
     if (m_ready) {
+      m_server->releaseMacStyleKeys();
       m_computer->disable();
       m_ready = false;
     }
