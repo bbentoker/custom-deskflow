@@ -35,6 +35,14 @@ bool isAlt(KeyID id)
   return id == kKeyAlt_L || id == kKeyAlt_R;
 }
 
+// modifier and lock keys that ride along with a shortcut (⌘⇧S, ⌘⇧Tab, ⌥⇧ characters): they must not decide what a
+// held ⌘, ⌃ or ⌥ becomes, the real key after them does
+bool isRideAlongModifier(KeyID id)
+{
+  return id == kKeyShift_L || id == kKeyShift_R || id == kKeyCapsLock || id == kKeyAltGr || id == kKeyMeta_L ||
+         id == kKeyMeta_R || id == kKeyHyper_L || id == kKeyHyper_R || id == kKeyNumLock || id == kKeyScrollLock;
+}
+
 bool isS(KeyID id)
 {
   return id == 's' || id == 'S';
@@ -182,6 +190,11 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyDown(KeyID id, KeyModifierMask 
     return out;
   }
 
+  if (isRideAlongModifier(id)) {
+    out.push_back({Output::Type::Down, id, outMask(mask), button, 1, false});
+    return out;
+  }
+
   KeyID outId = id;
   const bool touched = m_cmd != CmdState::None || m_ctrl != CtrlState::None || m_alt != AltState::None;
 
@@ -198,8 +211,8 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyDown(KeyID id, KeyModifierMask 
       setCmd(CmdState::Win, mask, out);
       outId = kKeyDown;
     } else if (isS(id) && (mask & KeyModifierShift)) {
+      // keep the key as it came: a lowercase 's' would make Windows lift Shift and open search (Win+S) instead
       setCmd(CmdState::Win, mask, out);
-      outId = 's';
     } else if (m_cmd == CmdState::Pending) {
       setCmd(CmdState::Control, mask, out);
     }

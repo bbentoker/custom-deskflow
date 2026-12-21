@@ -257,9 +257,25 @@ void MacStyleShortcutsTests::test_cmdShiftSIsScreenshot()
 {
   MacStyleShortcuts m;
   m.keyDown(kKeySuper_L, kSuper, kCmd);
-  QCOMPARE(fmt(m.keyDown('S', kSuper | kShf, 1)), lines({"v Win m11", "v s m11"}));
-  QCOMPARE(fmt(m.keyUp('S', kSuper | kShf, 1)), lines({"^ s m11"}));
+  QCOMPARE(fmt(m.keyDown('S', kSuper | kShf, 1)), lines({"v Win m11", "v S m11"}));
+  QCOMPARE(fmt(m.keyUp('S', kSuper | kShf, 1)), lines({"^ S m11"}));
   QCOMPARE(fmt(m.keyUp(kKeySuper_L, 0, kCmd)), lines({"^ Win m00"}));
+  QVERIFY(!m.active());
+  // the real order from the Mac: ⌘ down, ⇧ down, S down. The Shift key must not turn ⌘ into Ctrl first.
+  m.keyDown(kKeySuper_L, kSuper, kCmd);
+  QCOMPARE(fmt(m.keyDown(kKeyShift_L, kSuper | kShf, kShift)), lines({"v Shift m01"}));
+  QCOMPARE(fmt(m.keyDown('S', kSuper | kShf, 1)), lines({"v Win m11", "v S m11"}));
+  QCOMPARE(fmt(m.keyUp('S', kSuper | kShf, 1)), lines({"^ S m11"}));
+  m.keyUp(kKeyShift_L, kSuper, kShift);
+  QCOMPARE(fmt(m.keyUp(kKeySuper_L, 0, kCmd)), lines({"^ Win m00"}));
+  QVERIFY(!m.active());
+  // same for ⌘⇧Tab pressed Shift first: straight to Alt, no Ctrl in between
+  m.keyDown(kKeySuper_L, kSuper, kCmd);
+  QCOMPARE(fmt(m.keyDown(kKeyShift_L, kSuper | kShf, kShift)), lines({"v Shift m01"}));
+  QCOMPARE(fmt(m.keyDown(kKeyLeftTab, kSuper | kShf, kTab)), lines({"v Alt m05", "v LeftTab m05"}));
+  m.keyUp(kKeyLeftTab, kSuper | kShf, kTab);
+  m.keyUp(kKeyShift_L, kSuper, kShift);
+  m.keyUp(kKeySuper_L, 0, kCmd);
   QVERIFY(!m.active());
   // without Shift it stays Ctrl+S
   m.keyDown(kKeySuper_L, kSuper, kCmd);
