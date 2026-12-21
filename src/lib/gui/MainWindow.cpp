@@ -55,6 +55,8 @@
 #include <QRegularExpressionValidator>
 #include <QScreen>
 #include <QScrollBar>
+#include <QPixmap>
+#include <QPainter>
 #include <QSignalBlocker>
 
 #include <memory>
@@ -623,13 +625,36 @@ void MainWindow::updateMacStyleButton()
 
   ui->btnMacStyleShortcuts->setEnabled(!names.isEmpty());
   ui->btnMacStyleShortcuts->setToolTip(tip);
-  ui->btnMacStyleShortcuts->setStyleSheet(
-      all ? QStringLiteral("QPushButton:checked { background-color: palette(highlight); "
-                           "color: palette(highlighted-text); }")
-          : QString()
-  );
-  const QSignalBlocker blocker(ui->btnMacStyleShortcuts);
-  ui->btnMacStyleShortcuts->setChecked(all);
+  // On: the native button keeps its own size and grey bezel, exactly like its neighbours; only the glyph is drawn in
+  // the accent colour. No palette, style sheet or child widget touches the button: each of them drops the native
+  // bezel on macOS. A native checked button would fill solid blue, so the button is not checkable.
+  auto *button = ui->btnMacStyleShortcuts;
+  button->setCheckable(false);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+  const QColor accent = palette().color(QPalette::Accent);
+#else
+  const QColor accent = palette().color(QPalette::Highlight);
+#endif
+  const QString glyph = QStringLiteral("\u2318");
+  if (all) {
+    const qreal dpr = button->devicePixelRatioF();
+    const QSize size = button->fontMetrics().size(Qt::TextSingleLine, glyph);
+    QPixmap pixmap(size * dpr);
+    pixmap.setDevicePixelRatio(dpr);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setFont(button->font());
+    painter.setPen(accent);
+    painter.drawText(QRect(QPoint(0, 0), size), Qt::AlignCenter, glyph);
+    painter.end();
+    button->setText(QString());
+    button->setIcon(QIcon(pixmap));
+    button->setIconSize(size);
+  } else {
+    button->setIcon(QIcon());
+    button->setText(glyph);
+  }
+
 }
 
 void MainWindow::toggleMacStyleShortcuts()
