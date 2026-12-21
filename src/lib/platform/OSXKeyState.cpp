@@ -878,11 +878,13 @@ bool OSXKeyState::mapDeskflowHotKeyToMac(
   if ((mask & KeyModifierControl) != 0) {
     macModifierMask |= controlKey;
   }
+  // same meaning as key events (mapModifiersFromOSX): Alt is Option, Super is Command,
+  // so a hotkey made as ⌥Tab in the GUI fires on ⌥Tab, not on ⌘Tab
   if ((mask & KeyModifierAlt) != 0) {
-    macModifierMask |= cmdKey;
+    macModifierMask |= optionKey;
   }
   if ((mask & KeyModifierSuper) != 0) {
-    macModifierMask |= optionKey;
+    macModifierMask |= cmdKey;
   }
   if ((mask & KeyModifierCapsLock) != 0) {
     macModifierMask |= alphaLock;
