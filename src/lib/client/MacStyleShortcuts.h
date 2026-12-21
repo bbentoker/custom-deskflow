@@ -25,9 +25,18 @@
  * Control is the Windows key, also lazy: Control alone taps Win (Start), Control+Tab
  * keeps a real Control, any other key gets Win.
  *
- * If Command and Control are both held, each is resolved by the rules above for the
- * same key. If both resolve to the same output modifier it is pressed once and released
- * when the last of the two is released.
+ * Option (plain Alt, not AltGr) is lazy too: Option+Tab / Option+Shift+Tab turns Option into
+ * the Windows key (Win+Tab = Task View, Alt+Tab belongs to Command+Tab). Any other key
+ * presses a real Alt first (same Alt_L / Alt_R as it arrived), so Option characters
+ * (Option+Q = '@' on a Turkish layout) and Option+arrows work as before. Option tapped
+ * alone presses and releases Alt (Windows' menu-bar tap). AltGr is never touched.
+ * Command+Shift+S turns Command into the Windows key (Win+Shift+S = screenshot);
+ * Command+S without Shift stays Ctrl+S. Control+Shift+S is unchanged (Win+Shift+S).
+ *
+ * If Command, Control and Option are held, each is resolved by the rules above for the
+ * same key, in the order Command, Control, Option. If several resolve to the same output
+ * modifier it is pressed once and released when its last owner is released. Example:
+ * Command+Option+Tab gives Alt (Command) plus Win (Option), so Win+Alt+Tab.
  */
 class MacStyleShortcuts
 {
@@ -59,7 +68,7 @@ public:
   //! Up events for everything this class pressed on the output side; clears all state
   Outputs releaseAll();
 
-  //! true when something is held on the output side or Command / Control is waiting
+  //! true when something is held on the output side or Command / Control / Option is waiting
   bool active() const;
 
   //! Fake buttons used by the server's gesture code (Win+Tab, Win+Ctrl+arrows)
@@ -81,6 +90,13 @@ private:
     Win,
     RealCtrl
   };
+  enum class AltState
+  {
+    None,
+    Pending,
+    Win,
+    Alt
+  };
   enum OutMod
   {
     ModControl,
@@ -91,14 +107,15 @@ private:
   enum Owner : uint8_t
   {
     OwnerCmd = 1,
-    OwnerCtrl = 2
+    OwnerCtrl = 2,
+    OwnerOpt = 4
   };
   struct Mapped
   {
     KeyID id;
   };
 
-  void press(OutMod mod, Owner owner, KeyButton button, KeyModifierMask inMask, Outputs &out);
+  void press(OutMod mod, Owner owner, KeyButton button, KeyModifierMask inMask, Outputs &out, KeyID id = 0);
   void release(OutMod mod, Owner owner, KeyModifierMask inMask, Outputs &out);
   KeyModifierMask outMask(KeyModifierMask in) const;
   void setCmd(CmdState target, KeyModifierMask inMask, Outputs &out);
@@ -108,6 +125,10 @@ private:
   KeyButton m_cmdButton = 0;
   CtrlState m_ctrl = CtrlState::None;
   KeyButton m_ctrlButton = 0;
+  AltState m_alt = AltState::None;
+  KeyButton m_altButton = 0;
+  KeyID m_altId = kKeyAlt_L;
+  KeyID m_modId[ModCount] = {kKeyControl_L, kKeyAlt_L, kKeySuper_L};
   uint8_t m_owners[ModCount] = {0, 0, 0};
   KeyButton m_modButton[ModCount] = {0, 0, 0};
   std::map<KeyButton, Mapped> m_mapped;

@@ -30,6 +30,16 @@ bool isTab(KeyID id)
   return id == kKeyTab || id == kKeyLeftTab;
 }
 
+bool isAlt(KeyID id)
+{
+  return id == kKeyAlt_L || id == kKeyAlt_R;
+}
+
+bool isS(KeyID id)
+{
+  return id == 's' || id == 'S';
+}
+
 bool isQ(KeyID id)
 {
   return id == 'q' || id == 'Q';
@@ -54,13 +64,15 @@ bool MacStyleShortcuts::isGestureButton(KeyButton button)
 
 bool MacStyleShortcuts::active() const
 {
-  return m_cmd != CmdState::None || m_ctrl != CtrlState::None || !m_mapped.empty() || m_owners[0] || m_owners[1] ||
+  return m_cmd != CmdState::None || m_ctrl != CtrlState::None || m_alt != AltState::None || !m_mapped.empty() || m_owners[0] || m_owners[1] ||
          m_owners[2];
 }
 
 KeyModifierMask MacStyleShortcuts::outMask(KeyModifierMask in) const
 {
   KeyModifierMask mask = in & ~(KeyModifierSuper | KeyModifierControl);
+  if (m_alt != AltState::None)
+    mask &= ~KeyModifierAlt;
   switch (m_cmd) {
   case CmdState::Control:
     mask |= KeyModifierControl;
@@ -78,16 +90,21 @@ KeyModifierMask MacStyleShortcuts::outMask(KeyModifierMask in) const
     mask |= KeyModifierSuper;
   else if (m_ctrl == CtrlState::RealCtrl)
     mask |= KeyModifierControl;
+  if (m_alt == AltState::Win)
+    mask |= KeyModifierSuper;
+  else if (m_alt == AltState::Alt)
+    mask |= KeyModifierAlt;
   return mask;
 }
 
-void MacStyleShortcuts::press(OutMod mod, Owner owner, KeyButton button, KeyModifierMask inMask, Outputs &out)
+void MacStyleShortcuts::press(OutMod mod, Owner owner, KeyButton button, KeyModifierMask inMask, Outputs &out, KeyID id)
 {
   const bool first = m_owners[mod] == 0;
   m_owners[mod] |= owner;
   if (first) {
     m_modButton[mod] = button;
-    out.push_back({Output::Type::Down, kModId[mod], outMask(inMask) | kModBit[mod], button, 1, true});
+    m_modId[mod] = id != 0 ? id : kModId[mod];
+    out.push_back({Output::Type::Down, m_modId[mod], outMask(inMask) | kModBit[mod], button, 1, true});
   }
 }
 
@@ -97,7 +114,7 @@ void MacStyleShortcuts::release(OutMod mod, Owner owner, KeyModifierMask inMask,
     return;
   m_owners[mod] &= ~owner;
   if (m_owners[mod] == 0)
-    out.push_back({Output::Type::Up, kModId[mod], outMask(inMask) & ~kModBit[mod], m_modButton[mod], 1, true});
+    out.push_back({Output::Type::Up, m_modId[mod], outMask(inMask) & ~kModBit[mod], m_modButton[mod], 1, true});
 }
 
 void MacStyleShortcuts::releaseCmdMod(KeyModifierMask inMask, Outputs &out)
@@ -156,8 +173,17 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyDown(KeyID id, KeyModifierMask 
     return out;
   }
 
+  if (isAlt(id)) {
+    if (m_alt == AltState::None) {
+      m_alt = AltState::Pending;
+      m_altButton = button;
+      m_altId = id;
+    }
+    return out;
+  }
+
   KeyID outId = id;
-  const bool touched = m_cmd != CmdState::None || m_ctrl != CtrlState::None;
+  const bool touched = m_cmd != CmdState::None || m_ctrl != CtrlState::None || m_alt != AltState::None;
 
   if (m_cmd != CmdState::None) {
     if (isTab(id)) {
@@ -171,6 +197,9 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyDown(KeyID id, KeyModifierMask 
     } else if (isM(id)) {
       setCmd(CmdState::Win, mask, out);
       outId = kKeyDown;
+    } else if (isS(id) && (mask & KeyModifierShift)) {
+      setCmd(CmdState::Win, mask, out);
+      outId = 's';
     } else if (m_cmd == CmdState::Pending) {
       setCmd(CmdState::Control, mask, out);
     }
@@ -183,6 +212,16 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyDown(KeyID id, KeyModifierMask 
     } else {
       m_ctrl = CtrlState::Win;
       press(ModSuper, OwnerCtrl, m_ctrlButton, mask, out);
+    }
+  }
+
+  if (m_alt == AltState::Pending) {
+    if (isTab(id)) {
+      m_alt = AltState::Win;
+      press(ModSuper, OwnerOpt, m_altButton, mask, out);
+    } else {
+      m_alt = AltState::Alt;
+      press(ModAlt, OwnerOpt, m_altButton, mask, out, m_altId);
     }
   }
 
@@ -200,7 +239,7 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyRepeat(KeyID id, KeyModifierMas
     out.push_back({Output::Type::Repeat, id, mask, button, count, true});
     return out;
   }
-  if (isSuper(id) || isControl(id))
+  if (isSuper(id) || isControl(id) || isAlt(id))
     return out;
   KeyID outId = id;
   if (auto it = m_mapped.find(button); it != m_mapped.end())
@@ -243,6 +282,25 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::keyUp(KeyID id, KeyModifierMask ma
     return out;
   }
 
+  if (isAlt(id)) {
+    if (m_alt == AltState::None || button != m_altButton)
+      return out;
+    const AltState was = m_alt;
+    m_alt = AltState::None;
+    if (was == AltState::Pending) {
+      // Option tapped alone: tap Alt (Windows menu-bar tap)
+      m_alt = AltState::Alt;
+      press(ModAlt, OwnerOpt, button, mask, out, m_altId);
+      m_alt = AltState::None;
+      release(ModAlt, OwnerOpt, mask, out);
+    } else if (was == AltState::Win) {
+      release(ModSuper, OwnerOpt, mask, out);
+    } else {
+      release(ModAlt, OwnerOpt, mask, out);
+    }
+    return out;
+  }
+
   KeyID outId = id;
   if (auto it = m_mapped.find(button); it != m_mapped.end()) {
     outId = it->second.id;
@@ -259,11 +317,12 @@ MacStyleShortcuts::Outputs MacStyleShortcuts::releaseAll()
     out.push_back({Output::Type::Up, mapped.id, 0, button, 1, true});
   for (int mod = 0; mod < ModCount; ++mod) {
     if (m_owners[mod] != 0)
-      out.push_back({Output::Type::Up, kModId[mod], 0, m_modButton[mod], 1, true});
+      out.push_back({Output::Type::Up, m_modId[mod], 0, m_modButton[mod], 1, true});
     m_owners[mod] = 0;
   }
   m_mapped.clear();
   m_cmd = CmdState::None;
   m_ctrl = CtrlState::None;
+  m_alt = AltState::None;
   return out;
 }

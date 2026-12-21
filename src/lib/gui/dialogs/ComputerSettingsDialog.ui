@@ -430,7 +430,7 @@
             <item>
              <widget class="QLabel" name="lblMacStyleHelp">
               <property name="text">
-               <string>⌘ works like on a Mac: ⌘Tab switches windows, ⌘C copies. ⌃ is the Windows key.</string>
+               <string>⌘ works like on a Mac: ⌘Tab switches windows, ⌘C copies, ⌥Tab opens Task View, ⌘⇧S takes a screenshot. ⌃ is the Windows key.</string>
               </property>
               <property name="wordWrap">
                <bool>true</bool>
