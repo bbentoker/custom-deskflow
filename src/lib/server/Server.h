@@ -236,6 +236,10 @@ private:
   // jump to computer
   void jumpToComputer(BaseClientProxy *);
 
+  // remember the center of the active screen as its jump position, used
+  // when the cursor leaves it by crossing an edge with the mouse
+  void saveCenterAsJumpPos();
+
   // convert pixel position to fraction, using x or y depending on the
   // direction.
   float mapToFraction(const BaseClientProxy *, Direction, int32_t x, int32_t y) const;

@@ -582,6 +582,16 @@ void Server::jumpToComputer(BaseClientProxy *newComputer)
   switchComputer(newComputer, x, y, false);
 }
 
+void Server::saveCenterAsJumpPos()
+{
+  int32_t x;
+  int32_t y;
+  int32_t w;
+  int32_t h;
+  m_active->getShape(x, y, w, h);
+  m_active->setJumpCursorPos(x + w / 2, y + h / 2);
+}
+
 float Server::mapToFraction(const BaseClientProxy *client, Direction dir, int32_t x, int32_t y) const
 {
   int32_t sx;
@@ -1529,6 +1539,7 @@ void Server::handleSwitchWaitTimeout()
   }
 
   // switch computer
+  saveCenterAsJumpPos();
   switchComputer(m_switchComputer, m_switchWaitX, m_switchWaitY, false);
 }
 
@@ -2024,6 +2035,7 @@ bool Server::onMouseMovePrimary(int32_t x, int32_t y)
     // should we switch or not?
     if (isSwitchOkay(newComputer, dir, x, y, xc, yc)) {
       // switch computer
+      saveCenterAsJumpPos();
       switchComputer(newComputer, x, y, false);
       return true;
     }
@@ -2180,6 +2192,7 @@ void Server::onMouseMoveSecondary(int32_t dx, int32_t dy)
     int32_t newY = m_y;
 
     // switch computers
+    saveCenterAsJumpPos();
     switchComputer(newComputer, newX, newY, false);
   } else {
     // same computer.  clamp mouse to edge.
