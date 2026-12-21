@@ -337,6 +337,7 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::unrecognisedClient, this, &MainWindow::handleUnrecognisedClient);
   connect(&m_coreProcess, &CoreProcess::connectionRefused, this, &MainWindow::handleConnectionRefused);
   connect(&m_coreProcess, &CoreProcess::retryIn, this, &MainWindow::updateTimeoutDelay);
+  connect(&m_coreProcess, &CoreProcess::serverMoved, this, &MainWindow::serverMoved);
   connect(&m_coreProcess, &CoreProcess::peerFingerprint, this, &MainWindow::handlePeerFingerprint);
   connect(&m_coreProcess, &CoreProcess::missingKeyboardLayouts, this, &MainWindow::handleMissingKeyboardLayouts);
 
@@ -1343,6 +1344,19 @@ void MainWindow::remoteHostChanged(const QString &newRemoteHost)
   // While connected, a different address turns Disconnect back into Connect (which restarts).
   updateToggleButtonAction();
   updateModeControlLabels();
+}
+
+void MainWindow::serverMoved(const QString &ip)
+{
+  if (ip.isEmpty() || m_coreProcess.mode() != CoreMode::Client)
+    return;
+
+  // The core already switched to this address by itself (auto-find), so it must not count as an edit
+  // that restarts the core: set the started address first.
+  m_startedRemoteHost = ip;
+  ui->cbHostname->setEditText(ip);
+  Settings::setValue(Settings::Client::RemoteHost, ip);
+  m_statusBar->showMessage(tr("Found the server at %1").arg(ip), 10000);
 }
 
 bool MainWindow::remoteHostEditedWhileRunning() const

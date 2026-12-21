@@ -142,6 +142,7 @@ private:
   void daemonIpcClientConnectionFailed();
   void toggleCanRunCore(bool enableButtons);
   void remoteHostChanged(const QString &newRemoteHost);
+  void serverMoved(const QString &ip);
   void updateIpLabel(const QStringList &addresses);
   void updateTimeoutDelay(int newDelay);
   void setHelpFilePath();

@@ -25,6 +25,9 @@ QString formatSSLFingerprintColumns(const QByteArray &fingerprint);
 
 Fingerprint sslCertFingerprint(const X509 *cert, QCryptographicHash::Algorithm type);
 
+/// SHA-256 fingerprint of the first certificate in a PEM file. Returns an invalid Fingerprint when unreadable.
+Fingerprint sslCertFileFingerprint(const QString &pemPath);
+
 void generatePemSelfSignedCert(const QString &path, int keyLength = 2048);
 
 QString generateFingerprintArt(const QByteArray &rawDigest);

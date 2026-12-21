@@ -30,3 +30,11 @@ create_test(
 )
 
 
+
+create_test(
+  NAME ServerBeaconTests
+  DEPENDS net
+  LIBS base arch mt io ${extra_libs}
+  SOURCE ServerBeaconTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/net"
+)

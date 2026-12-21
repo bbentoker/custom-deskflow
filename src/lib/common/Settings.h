@@ -36,6 +36,7 @@ public:
 
   struct Client
   {
+    inline static const auto AutoFindServer = QStringLiteral("client/autoFindServer"); // fork: auto-find
     inline static const auto DynamicConnectionRetry = QStringLiteral("client/dynamicConnectionInterval");
     inline static const auto InvertYScroll = QStringLiteral("client/invertYScroll");
     inline static const auto InvertXScroll = QStringLiteral("client/invertXScroll");
@@ -104,6 +105,7 @@ public:
   };
   struct Server
   {
+    inline static const auto Announce = QStringLiteral("server/announce"); // fork: auto-find
     inline static const auto ClipboardSizeLimit = QStringLiteral("server/clipboardSizeLimit");
     inline static const auto DefaultLockToComputerState = QStringLiteral("server/defaultLockToComputerState");
     inline static const auto DisableLockToComputer = QStringLiteral("server/disableLockToComputer");
@@ -276,7 +278,8 @@ private:
   };
 
   inline static const QStringList m_validKeys = {
-      Client::DynamicConnectionRetry
+      Client::AutoFindServer
+    , Client::DynamicConnectionRetry
     , Client::InvertYScroll
     , Client::InvertXScroll
     , Client::LanguageSync
@@ -323,6 +326,7 @@ private:
     , Security::CheckPeers
     , Security::KeySize
     , Security::TlsEnabled
+    , Server::Announce
     , Server::ClipboardSizeLimit
     , Server::DefaultLockToComputerState
     , Server::DisableLockToComputer
@@ -380,6 +384,8 @@ private:
     , Gui::SymbolicTrayIcon
     , Security::TlsEnabled
     , Security::CheckPeers
+    , Client::AutoFindServer
+    , Server::Announce
     , Server::EnableClipboard
     , Server::EnableGestures
     , Server::Win32KeepForeground

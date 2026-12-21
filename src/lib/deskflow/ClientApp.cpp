@@ -19,6 +19,7 @@
 #include "deskflow/DisplayException.h"
 #include "deskflow/ipc/CoreIpc.h"
 #include "net/NetworkAddress.h"
+#include "net/ServerFinder.h"
 #include "net/SocketException.h"
 #include "net/SocketMultiplexer.h"
 #include "net/TCPSocketFactory.h"
@@ -40,6 +41,9 @@
 #if defined(Q_OS_MACOS)
 #include "platform/OSXComputer.h"
 #endif
+
+#include <QCoreApplication>
+#include <QMetaObject>
 
 #include <memory>
 
@@ -170,6 +174,7 @@ void ClientApp::scheduleClientRestart(double retryTime)
 void ClientApp::handleClientConnected()
 {
   LOG_DEBUG("connected to server");
+  stopServerFinder();
   ipcSendConnectionState(deskflow::core::ConnectionState::Connected);
   // Reset server index on successful connection
   m_currentServerIndex = 0;
@@ -216,8 +221,76 @@ void ClientApp::handleClientRefused(const Event &e)
     if (!m_suspended) {
       scheduleClientRestart(retryTime());
       m_retryCount++;
+      if (m_retryCount == kAutoFindAfterRetries)
+        startServerFinder();
     }
   }
+}
+
+void ClientApp::startServerFinder()
+{
+  if (m_finder != nullptr || !Settings::value(Settings::Client::AutoFindServer).toBool())
+    return;
+
+  if (!Settings::value(Settings::Security::TlsEnabled).toBool() ||
+      !Settings::value(Settings::Security::CheckPeers).toBool()) {
+    LOG_INFO("auto-find: finding the server needs TLS and fingerprint checks, so it is off");
+    return;
+  }
+
+  auto *app = QCoreApplication::instance();
+  if (app == nullptr)
+    return;
+
+  const auto port = static_cast<quint16>(Settings::value(Settings::Core::Port).toInt());
+  LOG_INFO("auto-find: searching for the server on UDP port %u", static_cast<unsigned>(port));
+  m_finder = new deskflow::ServerFinder(port, Settings::tlsTrustedServersDb());
+  // The finder needs a Qt event loop: it lives on the Qt main thread, this core thread only queues calls to it
+  // and reads its mutex-protected result in applyFoundServer().
+  m_finder->moveToThread(app->thread());
+  QMetaObject::invokeMethod(m_finder, "start", Qt::QueuedConnection);
+}
+
+void ClientApp::stopServerFinder()
+{
+  if (m_finder == nullptr)
+    return;
+  QMetaObject::invokeMethod(m_finder, "stop", Qt::QueuedConnection);
+  m_finder->deleteLater();
+  m_finder = nullptr;
+}
+
+void ClientApp::applyFoundServer()
+{
+  if (m_finder == nullptr)
+    return;
+
+  const auto found = m_finder->takeFound();
+  if (!found || m_serverAddresses.isEmpty())
+    return;
+
+  // the beacon comes from the server we are already trying: nothing to change
+  if (getCurrentServerAddress().getHostname() == found->address.toStdString())
+    return;
+
+  try {
+    NetworkAddress address(found->address.toStdString(), found->beacon.port);
+    address.resolve();
+    m_serverAddresses.clear();
+    m_serverAddresses.append(address);
+  } catch (BaseException &e) {
+    LOG_DEBUG("auto-find: cannot use address %s: %s", qPrintable(found->address), e.what());
+    return;
+  }
+
+  m_currentServerIndex = 0;
+  m_lastServerAddressIndex = 0;
+  m_retryCount = 0;
+  LOG_INFO(
+      "auto-find: server '%s' found at %s:%u, switching", qPrintable(found->beacon.name), qPrintable(found->address),
+      static_cast<unsigned>(found->beacon.port)
+  );
+  ipcSendToClient("serverMoved", found->address);
 }
 
 void ClientApp::handleClientDisconnected()
@@ -273,6 +346,7 @@ void ClientApp::closeClient(Client *client)
 bool ClientApp::startClient()
 {
   deskflow::Computer *clientComputer = nullptr;
+  applyFoundServer();
   try {
     if (m_clientComputer == nullptr) {
       clientComputer = openClientComputer();
@@ -309,6 +383,7 @@ bool ClientApp::startClient()
 
 void ClientApp::stopClient()
 {
+  stopServerFinder();
   closeClient(m_client);
   closeClientComputer(m_clientComputer);
   m_client = nullptr;

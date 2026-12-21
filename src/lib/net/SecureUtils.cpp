@@ -63,6 +63,31 @@ Fingerprint sslCertFingerprint(const X509 *cert, QCryptographicHash::Algorithm t
   return {type, digestArray};
 }
 
+Fingerprint sslCertFileFingerprint(const QString &pemPath)
+{
+  QFile file(pemPath);
+  if (!file.open(QIODevice::ReadOnly))
+    return {};
+  const auto pem = file.readAll();
+
+  auto *bio = BIO_new_mem_buf(pem.constData(), static_cast<int>(pem.size()));
+  if (!bio)
+    return {};
+  auto *cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+  BIO_free(bio);
+  if (!cert)
+    return {};
+
+  Fingerprint result;
+  try {
+    result = sslCertFingerprint(cert, QCryptographicHash::Sha256);
+  } catch (const std::exception &) {
+    // leave result invalid
+  }
+  X509_free(cert);
+  return result;
+}
+
 void generatePemSelfSignedCert(const QString &path, int keyLength)
 {
   auto expirationDays = 365;

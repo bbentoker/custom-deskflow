@@ -38,6 +38,7 @@ class ISocketFactory;
 
 namespace deskflow {
 class ServerArgs;
+class ServerBeaconAnnouncer;
 }
 
 class ServerApp : public App
@@ -74,6 +75,8 @@ public:
   void stopRetryTimer();
   void closeClientListener(ClientListener *listen);
   void stopServer();
+  void startBeaconAnnouncer();
+  void stopBeaconAnnouncer();
   void closePrimaryClient(PrimaryClient *primaryClient);
   void closeServerComputer(deskflow::Computer *computer);
   void cleanupServer();
@@ -112,6 +115,7 @@ private:
   deskflow::Computer *m_serverComputer = nullptr;
   PrimaryClient *m_primaryClient = nullptr;
   ClientListener *m_listener = nullptr;
+  deskflow::ServerBeaconAnnouncer *m_announcer = nullptr;
   EventQueueTimer *m_timer = nullptr;
   NetworkAddress *m_deskflowAddress = nullptr;
   std::string m_name;

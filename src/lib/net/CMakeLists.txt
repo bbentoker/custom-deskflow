@@ -37,6 +37,12 @@ add_library(net STATIC
   SocketMultiplexer.h
   SecureUtils.cpp
   SecureUtils.h
+  ServerBeacon.cpp
+  ServerBeacon.h
+  ServerBeaconAnnouncer.cpp
+  ServerBeaconAnnouncer.h
+  ServerFinder.cpp
+  ServerFinder.h
   SslLogger.cpp
   SslLogger.h
   TCPListenSocket.cpp

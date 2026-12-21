@@ -19,6 +19,7 @@
 #include "deskflow/DisplayException.h"
 #include "deskflow/ProtocolTypes.h"
 #include "deskflow/ipc/CoreIpc.h"
+#include "net/ServerBeaconAnnouncer.h"
 #include "net/SocketException.h"
 #include "net/SocketMultiplexer.h"
 #include "net/TCPSocketFactory.h"
@@ -46,6 +47,9 @@
 #if defined(Q_OS_MACOS)
 #include "platform/OSXComputer.h"
 #endif
+
+#include <QCoreApplication>
+#include <QMetaObject>
 
 #include <fstream>
 
@@ -194,9 +198,47 @@ void ServerApp::closeClientListener(ClientListener *listen)
   }
 }
 
+void ServerApp::startBeaconAnnouncer()
+{
+  if (m_announcer != nullptr || !Settings::value(Settings::Server::Announce).toBool())
+    return;
+
+  if (!Settings::value(Settings::Security::TlsEnabled).toBool()) {
+    LOG_INFO("auto-find: announcing the server needs TLS, so it is off");
+    return;
+  }
+
+  auto *app = QCoreApplication::instance();
+  if (app == nullptr)
+    return;
+
+  const auto fingerprint = deskflow::ServerBeaconAnnouncer::certFileFingerprint(Settings::value(Settings::Security::Certificate).toString());
+  if (!fingerprint.isValid()) {
+    LOG_DEBUG("auto-find: cannot read the server certificate, not announcing");
+    return;
+  }
+
+  const auto udpPort = static_cast<quint16>(Settings::value(Settings::Core::Port).toInt());
+  const auto tcpPort = static_cast<quint16>(m_config->getDeskflowAddress().getPort());
+  m_announcer = new deskflow::ServerBeaconAnnouncer(QString::fromStdString(m_name), tcpPort, fingerprint.data, udpPort);
+  // The announcer needs a Qt event loop: it lives on the Qt main thread, this core thread only queues calls to it.
+  m_announcer->moveToThread(app->thread());
+  QMetaObject::invokeMethod(m_announcer, "start", Qt::QueuedConnection);
+}
+
+void ServerApp::stopBeaconAnnouncer()
+{
+  if (m_announcer == nullptr)
+    return;
+  QMetaObject::invokeMethod(m_announcer, "stop", Qt::QueuedConnection);
+  m_announcer->deleteLater();
+  m_announcer = nullptr;
+}
+
 void ServerApp::stopServer()
 {
   using enum ServerState;
+  stopBeaconAnnouncer();
   if (m_serverState == Started) {
     closeServer(m_server);
     closeClientListener(m_listener);
@@ -375,6 +417,7 @@ bool ServerApp::startServer()
     m_listener = listener;
     LOG_DEBUG("started server, waiting for clients");
     ipcSendConnectionState(deskflow::core::ConnectionState::Listening);
+    startBeaconAnnouncer();
     m_serverState = Started;
     return true;
   } catch (SocketAddressInUseException &e) {

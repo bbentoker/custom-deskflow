@@ -22,6 +22,9 @@ class Event;
 class Client;
 class Thread;
 class ISocketFactory;
+namespace deskflow {
+class ServerFinder;
+}
 
 class ClientApp : public App
 {
@@ -88,6 +91,9 @@ private:
   ISocketFactory *getSocketFactory() const;
   NetworkAddress &getCurrentServerAddress();
   void tryNextServer();
+  void startServerFinder();
+  void stopServerFinder();
+  void applyFoundServer();
 
   bool m_suspended = false;
   Client *m_client = nullptr;
@@ -95,5 +101,7 @@ private:
   QList<NetworkAddress> m_serverAddresses;
   size_t m_currentServerIndex = 0;
   size_t m_lastServerAddressIndex = 0;
+  static constexpr uint kAutoFindAfterRetries = 5;
   uint m_retryCount = 0;
+  deskflow::ServerFinder *m_finder = nullptr;
 };

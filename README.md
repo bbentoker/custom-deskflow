@@ -47,7 +47,7 @@ The server's layout is a canvas, like the displays in macOS Settings. Each compu
 
 ### Reconnect on a new address
 
-When the server's IP address changes, type the new one and click Connect: the client restarts with it.
+When the server's IP address changes, type the new one and click Connect: the client restarts with it. Or let it find the server itself: with TLS and fingerprint checks on, the server announces itself on the local network (UDP, same port number as the connection), and a client that cannot connect for a few seconds switches to a server whose fingerprint it already trusts. Settings: `server/announce` and `client/autoFindServer`, both on by default.
 
 ## Status
 
