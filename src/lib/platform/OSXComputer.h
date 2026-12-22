@@ -172,6 +172,9 @@ private:
   void handleConfirmSleep(const Event &event);
 
   bool checkAXPermissions();
+  void startCursorWatch();
+  void stopCursorWatch();
+  void rehideCursorIfShown();
   void startClipboardPoll();
   void stopClipboardPoll();
 
@@ -283,6 +286,10 @@ private:
   EventQueueTimer *m_clipboardTimer;
 
   EventQueueTimer *m_axTimer;
+
+  // fork: runs only while the pointer is on a client, see rehideCursorIfShown()
+  EventQueueTimer *m_cursorWatchTimer = nullptr;
+  bool m_rehideFailed = false;
 
   // window object that gets user input events when the server
   // has focus.

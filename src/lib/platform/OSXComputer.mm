@@ -81,6 +81,9 @@ void setZeroSuppressionInterval();
 void avoidSupression();
 void logCursorVisibility();
 void avoidHesitatingCursor();
+std::string describeWindowsAt(CGPoint at);
+
+const double kCursorWatchSeconds = 0.5;
 
 //
 // OSXComputer
@@ -700,6 +703,50 @@ void OSXComputer::hideCursor()
   m_cursorHidden = true;
 }
 
+void OSXComputer::startCursorWatch()
+{
+  if (m_cursorWatchTimer != nullptr) {
+    return;
+  }
+  m_rehideFailed = false;
+  m_cursorWatchTimer = m_events->newTimer(kCursorWatchSeconds, nullptr);
+  m_events->addHandler(EventTypes::Timer, m_cursorWatchTimer, [this](const auto &) { rehideCursorIfShown(); });
+}
+
+void OSXComputer::stopCursorWatch()
+{
+  if (m_cursorWatchTimer != nullptr) {
+    m_events->removeHandler(EventTypes::Timer, m_cursorWatchTimer);
+    m_events->deleteTimer(m_cursorWatchTimer);
+    m_cursorWatchTimer = nullptr;
+  }
+}
+
+void OSXComputer::rehideCursorIfShown()
+{
+  // macos can show a hidden cursor again by itself, which leaves a second cursor here while the pointer is on a client
+  if (m_isOnComputer || !m_cursorHidden || !CGCursorIsVisible()) {
+    return;
+  }
+
+  // hides are counted: show first, so that the single show in showCursor() still undoes this. don't call hideCursor(),
+  // it re-couples the mouse that leave() froze.
+  CGDisplayShowCursor(m_displayID);
+  const CGError error = CGDisplayHideCursor(m_displayID);
+  const bool hidden = error == kCGErrorSuccess && !CGCursorIsVisible();
+
+  if (hidden) {
+    LOG_INFO("macos showed the cursor while on a client, hid it again; %s", describeWindowsAt(m_frozenAt).c_str());
+  } else if (!m_rehideFailed) {
+    // tried again on every tick, but logged once per visit to a client
+    LOG_WARN(
+        "macos showed the cursor while on a client and it stays visible, error=%d; %s", error,
+        describeWindowsAt(m_frozenAt).c_str()
+    );
+  }
+  m_rehideFailed = !hidden;
+}
+
 void OSXComputer::enable()
 {
   if (m_isOnComputer) {
@@ -771,6 +818,7 @@ void OSXComputer::enable()
 
 void OSXComputer::disable()
 {
+  stopCursorWatch();
   showCursor();
 
   // FIXME -- stop watching jump zones, stop capturing input
@@ -814,6 +862,7 @@ void OSXComputer::disable()
 void OSXComputer::enter()
 {
   m_isOnComputer = true;
+  stopCursorWatch();
   showCursor();
   startClipboardPoll();
 
@@ -855,6 +904,8 @@ void OSXComputer::leave()
     CGEventRef now = CGEventCreate(nullptr);
     m_frozenAt = CGEventGetLocation(now);
     CFRelease(now);
+
+    startCursorWatch();
   }
 
   // a copy made since the last poll would otherwise wait until the pointer comes back
@@ -2216,6 +2267,47 @@ void logCursorVisibility()
   if (!CGCursorIsVisible()) {
     LOG_WARN("cursor may not be visible");
   }
+}
+
+// Owners of the front window and of the topmost window at a point. Asks the window server, since NSWorkspace needs a
+// running main run loop to stay current. Owner names need no screen recording permission.
+std::string describeWindowsAt(CGPoint at)
+{
+  std::string front = "none";
+  std::string under = "none";
+
+  CFArrayRef windows = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID);
+  if (windows == nullptr) {
+    return "windows unknown";
+  }
+
+  // ordered front to back
+  for (CFIndex i = 0; i < CFArrayGetCount(windows) && (front == "none" || under == "none"); ++i) {
+    const auto info = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(windows, i));
+
+    char name[256] = "unnamed";
+    if (const auto owner = static_cast<CFStringRef>(CFDictionaryGetValue(info, kCGWindowOwnerName))) {
+      CFStringGetCString(owner, name, sizeof(name), kCFStringEncodingUTF8);
+    }
+
+    int layer = -1;
+    if (const auto number = static_cast<CFNumberRef>(CFDictionaryGetValue(info, kCGWindowLayer))) {
+      CFNumberGetValue(number, kCFNumberIntType, &layer);
+    }
+    if (front == "none" && layer == 0) {
+      front = name;
+    }
+
+    CGRect bounds;
+    const auto rect = static_cast<CFDictionaryRef>(CFDictionaryGetValue(info, kCGWindowBounds));
+    if (under == "none" && rect != nullptr && CGRectMakeWithDictionaryRepresentation(rect, &bounds) &&
+        CGRectContainsPoint(bounds, at)) {
+      under = std::string(name) + " (layer " + std::to_string(layer) + ")";
+    }
+  }
+  CFRelease(windows);
+
+  return "front app: " + front + ", under the cursor: " + under;
 }
 
 void avoidHesitatingCursor()
