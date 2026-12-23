@@ -69,6 +69,10 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
     clipboard.m_clipboardData = clipboard.m_clipboard.marshall();
   }
 
+  // the computer outlives the server (it is kept across sleep), so its number would stay ahead of ours, and the next
+  // copy made here would get every client's clipboard ignored as mis-sequenced
+  m_computer->setSequenceNumber(m_seqNum);
+
   // install event handlers
   m_events->addHandler(EventTypes::Timer, this, [this](const auto &) { handleSwitchWaitTimeout(); });
   m_events->addHandler(EventTypes::KeyStateKeyDown, m_inputFilter, [this](const auto &e) { handleKeyDownEvent(e); });
