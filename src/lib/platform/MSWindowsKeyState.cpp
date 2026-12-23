@@ -747,7 +747,21 @@ bool MSWindowsKeyState::fakeKeyRepeat(
     KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang
 )
 {
+  // not a mapped key, so the base class would drop the repeats of a held brightness key
+  if (id == kKeyBrightnessUp || id == kKeyBrightnessDown) {
+    return fakeMediaKey(id);
+  }
   return KeyState::fakeKeyRepeat(id, mask, count, button, lang);
+}
+
+bool MSWindowsKeyState::fakeMediaKey(KeyID id)
+{
+  // the other media keys have virtual keys and are mapped like any key
+  if (id != kKeyBrightnessUp && id != kKeyBrightnessDown) {
+    return false;
+  }
+  m_brightness.step(id == kKeyBrightnessUp);
+  return true;
 }
 
 // We must use SendSAS (Secure Attention Sequence) to simulate Ctrl+Alt+Del (since Windows Vista).

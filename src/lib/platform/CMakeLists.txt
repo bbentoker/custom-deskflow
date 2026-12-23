@@ -36,6 +36,8 @@ if(WIN32)
     ClipboardImage.cpp
     ClipboardImage.h
     IMSWindowsClipboardFacade.h
+    MSWindowsBrightness.cpp
+    MSWindowsBrightness.h
     MSWindowsClipboard.cpp
     MSWindowsClipboard.h
     MSWindowsClipboardAnyTextConverter.cpp

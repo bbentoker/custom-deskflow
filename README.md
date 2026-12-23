@@ -53,6 +53,10 @@ When the server's IP address changes, type the new one and click Connect: the cl
 
 A per-computer option for a Windows PC driven from a Mac keyboard (Computer settings, under Modifier keys). With it on, ⌘ works like on a Mac: ⌘Tab switches windows (Alt+Tab), ⌘C copies (Ctrl+C), ⌘Q closes a window (Alt+F4), ⌘Space opens search, ⌘M minimizes, ⌘⇧S takes a screenshot (Win+Shift+S). ⌃ becomes the Windows key (⌃ alone opens Start, ⌃L locks). ⌃Tab stays Ctrl+Tab. It overrides the Ctrl, Alt and Super modifier settings; other ⌥ shortcuts and characters work as before. The client does the translation, so the PC needs this fork.
 
+### Brightness keys on Windows
+
+With the cursor on a Windows laptop, the Mac's brightness keys change that laptop's screen in steps of 10%. Only built-in displays are supported, not external monitors, and Windows shows no brightness bar.
+
 ## Status
 
 This is a personal project, shared as is.

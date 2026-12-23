@@ -8,6 +8,7 @@
 #pragma once
 
 #include "deskflow/KeyState.h"
+#include "platform/MSWindowsBrightness.h"
 
 #include <string>
 #include <vector>
@@ -133,6 +134,7 @@ public:
   // IKeyState overrides
   void fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang) override;
   bool fakeKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang) override;
+  bool fakeMediaKey(KeyID id) override;
   bool fakeCtrlAltDel() override;
   KeyModifierMask pollActiveModifiers() const override;
   int32_t pollActiveGroup() const override;
@@ -191,6 +193,7 @@ private:
 
   void *m_eventTarget;
   MSWindowsDesks *m_desks;
+  MSWindowsBrightness m_brightness;
   HKL m_keyLayout;
   UINT m_buttonToVK[512];
   UINT m_buttonToNumpadVK[512];
