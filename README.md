@@ -33,7 +33,7 @@ Copy files or folders in Finder or Explorer and paste them on the other computer
 
 ### Trackpad gestures
 
-With the cursor on Windows, swipe on the Mac trackpad with 3 or 4 fingers: left and right switch Windows desktops, up opens Task View, down closes it.
+With the cursor on Windows, swipe on the Mac trackpad with 3 or 4 fingers: left and right switch Windows desktops, up opens Task View, down closes it. The Mission Control key (F3) opens and closes Task View too.
 
 
 ### Faster clipboard and smooth scrolling

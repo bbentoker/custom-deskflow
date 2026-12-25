@@ -42,9 +42,10 @@ public:
   void getKeyMap(deskflow::KeyMap &) override
   {
   }
-  bool fakeMediaKey(KeyID) override
+  bool fakeMediaKey(KeyID id) override
   {
-    return false;
+    m_mediaKeys.push_back(id);
+    return true;
   }
   void pollPressedKeys(KeyButtonSet &) const override
   {
@@ -63,6 +64,7 @@ public:
 
   int32_t m_activeGroup = 0;
   std::vector<Keystroke> m_faked;
+  std::vector<KeyID> m_mediaKeys;
 };
 
 //! Two groups on one button: a latin key in group 0 ("en"), a thai key in group 1 ("th").
@@ -251,6 +253,20 @@ void KeyStateTests::fakeKeyDown_langSyncDisabled_keepsLocalGroup()
   QCOMPARE(keyState.countStrokes(deskflow::KeyMap::Keystroke::KeyType::Group), 0);
   QVERIFY(keyState.countStrokes(deskflow::KeyMap::Keystroke::KeyType::Button) > 0);
   QCOMPARE(keyState.m_faked.front().m_data.m_button.m_button, kSharedButton);
+}
+
+void KeyStateTests::fakeKeyDown_unmappedMissionControl_isMediaKey()
+{
+  EventQueue events;
+  deskflow::KeyMap keyMap;
+  RecordingKeyState keyState(&events, keyMap, {"en"}, false);
+
+  keyState.fakeKeyDown(kKeyMissionControl, 0, 161, "en");
+  // held down: no repeats, they would open and close Task View over and over
+  QVERIFY(!keyState.fakeKeyRepeat(kKeyMissionControl, 0, 1, 161, "en"));
+
+  QCOMPARE(keyState.m_mediaKeys, std::vector<KeyID>{kKeyMissionControl});
+  QVERIFY(keyState.m_faked.empty());
 }
 
 QTEST_MAIN(KeyStateTests)

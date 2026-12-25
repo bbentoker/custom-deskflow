@@ -756,12 +756,34 @@ bool MSWindowsKeyState::fakeKeyRepeat(
 
 bool MSWindowsKeyState::fakeMediaKey(KeyID id)
 {
-  // the other media keys have virtual keys and are mapped like any key
-  if (id != kKeyBrightnessUp && id != kKeyBrightnessDown) {
+  switch (id) {
+  case kKeyBrightnessUp:
+  case kKeyBrightnessDown:
+    m_brightness.step(id == kKeyBrightnessUp);
+    return true;
+
+  case kKeyMissionControl:
+    openTaskView();
+    return true;
+
+  default:
+    // the other media keys have virtual keys and are mapped like any key
     return false;
   }
-  m_brightness.step(id == kKeyBrightnessUp);
-  return true;
+}
+
+void MSWindowsKeyState::openTaskView()
+{
+  // Win+Tab, which also closes it. same buttons as the server uses for gestures: above every real key, so these
+  // presses stay apart from keys the user is holding.
+  static const KeyButton kSuperButton = 0x1F1;
+  static const KeyButton kTabButton = 0x1F2;
+  static const std::string kNoLanguage;
+
+  fakeKeyDown(kKeySuper_L, KeyModifierSuper, kSuperButton, kNoLanguage);
+  fakeKeyDown(kKeyTab, KeyModifierSuper, kTabButton, kNoLanguage);
+  fakeKeyUp(kTabButton);
+  fakeKeyUp(kSuperButton);
 }
 
 // We must use SendSAS (Secure Attention Sequence) to simulate Ctrl+Alt+Del (since Windows Vista).

@@ -183,6 +183,9 @@ private:
   void init();
 
 private:
+  void openTaskView();
+
+private:
   // not implemented
   MSWindowsKeyState(const MSWindowsKeyState &);
   MSWindowsKeyState &operator=(const MSWindowsKeyState &);

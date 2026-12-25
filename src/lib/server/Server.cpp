@@ -1864,7 +1864,8 @@ void Server::onKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const s
 {
   LOG_VERBOSE("onKeyDown id=%d mask=0x%04x button=0x%04x lang=%s", id, mask, button, lang.c_str());
   assert(m_active != nullptr);
-  m_gestureTaskViewOpen = false;
+  // the Mission Control key opens and closes Task View on a Windows client, so a swipe down can close it too
+  m_gestureTaskViewOpen = id == kKeyMissionControl && m_active != m_primaryClient && !m_gestureTaskViewOpen;
   syncClipboardsBeforeInput();
 
   // relay
