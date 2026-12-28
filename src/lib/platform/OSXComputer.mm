@@ -1235,8 +1235,12 @@ bool OSXComputer::onKey(CGEventRef event)
   }
 
   // check for hot key
-  HotKeyToIDMap::const_iterator i =
-      m_hotKeyToIDMap.find(HotKeyItem(virtualKey, m_keyState->mapModifiersToCarbon(macMask) & 0xff00u));
+  const uint32_t hotKeyMask = m_keyState->mapModifiersToCarbon(macMask) & 0xff00u;
+  HotKeyToIDMap::const_iterator i = m_hotKeyToIDMap.find(HotKeyItem(virtualKey, hotKeyMask));
+  if (i == m_hotKeyToIDMap.end()) {
+    // caps lock being on must not disable a hot key, unless the hot key asks for it
+    i = m_hotKeyToIDMap.find(HotKeyItem(virtualKey, hotKeyMask & ~static_cast<uint32_t>(alphaLock)));
+  }
   if (i != m_hotKeyToIDMap.end()) {
     uint32_t id = i->second;
 
