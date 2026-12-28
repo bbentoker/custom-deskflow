@@ -38,6 +38,8 @@ if(WIN32)
     IMSWindowsClipboardFacade.h
     MSWindowsBrightness.cpp
     MSWindowsBrightness.h
+    MSWindowsSwipeNavigation.cpp
+    MSWindowsSwipeNavigation.h
     MSWindowsClipboard.cpp
     MSWindowsClipboard.h
     MSWindowsClipboardAnyTextConverter.cpp

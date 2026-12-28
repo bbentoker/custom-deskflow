@@ -12,6 +12,7 @@
 #include "deskflow/PlatformComputer.h"
 #include "platform/MSWindowsHook.h"
 #include "platform/MSWindowsPowerManager.h"
+#include "platform/MSWindowsSwipeNavigation.h"
 
 #include <map>
 #include <memory>
@@ -264,6 +265,10 @@ private:
 
   // true if computer is being used as a primary computer, false otherwise
   bool m_isPrimary;
+
+  // fork: two-finger flick from a mac trackpad
+  void swipeNavigate(bool back);
+  mutable MSWindowsSwipeNavigation m_swipeNavigation;
 
   // true if hooks are not to be installed (useful for debugging)
   bool m_useHooks;

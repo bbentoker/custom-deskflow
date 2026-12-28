@@ -53,6 +53,8 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   FileTransfer.h
   GestureRecognizer.cpp
   GestureRecognizer.h
+  ScrollFlickRecognizer.cpp
+  ScrollFlickRecognizer.h
   IApp.h
   IClient.h
   IClipboard.cpp

@@ -35,6 +35,8 @@ Copy files or folders in Finder or Explorer and paste them on the other computer
 
 With the cursor on Windows, swipe on the Mac trackpad with 3 or 4 fingers: left and right switch Windows desktops, up opens Task View, down closes it. The Mission Control key (F3) opens and closes Task View too.
 
+In a browser or File Explorer on Windows, a quick flick with two fingers goes back (right) or forward (left). Slower sideways scrolling still scrolls.
+
 
 ### Faster clipboard and smooth scrolling
 

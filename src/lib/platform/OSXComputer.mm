@@ -806,7 +806,8 @@ void OSXComputer::enable()
   }
 
   // fork: trackpad swipes become gesture events; the server decides what they do
-  if (m_isPrimary && Settings::value(Settings::Server::EnableGestures).toBool()) {
+  m_flickEnabled = m_isPrimary && Settings::value(Settings::Server::EnableGestures).toBool();
+  if (m_flickEnabled) {
     m_multitouch = std::make_unique<OSXMultitouch>();
     if (!m_multitouch->start([this](deskflow::GestureDirection direction) {
           sendEvent(EventTypes::PrimaryComputerGesture, GestureInfo::alloc(direction));
@@ -1398,6 +1399,8 @@ void OSXComputer::onScrollWheel(CGEventRef event)
     return;
   }
 
+  watchForFlick(event);
+
   // A trackpad (and its momentum phase) reports a smooth distance in points, but its line
   // delta is a coarse 0/1/2..., which became whole notches on the client: jumpy, not linear.
   // Send the point distance instead, as sub-notch wheel units (Windows: 120 = one notch,
@@ -1415,6 +1418,62 @@ void OSXComputer::onScrollWheel(CGEventRef event)
   if (x != 0 || y != 0) {
     onMouseWheel(x, y);
   }
+}
+
+void OSXComputer::watchForFlick(CGEventRef event)
+{
+  // on the mac itself the apps do this on their own
+  if (!m_flickEnabled || m_isOnComputer) {
+    m_scrollFlick.reset();
+    return;
+  }
+
+  const double time = static_cast<double>(CGEventGetTimestamp(event)) / 1e9;
+  const int64_t phase = CGEventGetIntegerValueField(event, kCGScrollWheelEventScrollPhase);
+  if (phase == kCGScrollPhaseBegan) {
+    m_scrollFlick.begin(time);
+  }
+  // zero for momentum events, which are not the fingers any more
+  if (phase == kCGScrollPhaseBegan || phase == kCGScrollPhaseChanged) {
+    m_scrollFlick.move(
+        CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis2),
+        CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis1), time
+    );
+    return;
+  }
+  if (phase == kCGScrollPhaseCancelled) {
+    m_scrollFlick.reset();
+    return;
+  }
+  if (phase != kCGScrollPhaseEnded) {
+    return;
+  }
+
+  auto direction = m_scrollFlick.end(time);
+  if (std::fabs(m_scrollFlick.travelX()) > std::fabs(m_scrollFlick.travelY())) {
+    LOG_DEBUG(
+        "sideways scroll: %.0f,%.0f points in %.0f ms, flick %s", m_scrollFlick.travelX(), m_scrollFlick.travelY(),
+        m_scrollFlick.duration() * 1000.0, deskflow::gestureDirectionName(direction)
+    );
+  }
+  static const CGEventFlags kModifiers =
+      kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskShift;
+  if (direction == deskflow::GestureDirection::None || (CGEventGetFlags(event) & kModifiers) != 0) {
+    return;
+  }
+
+  // the content follows the fingers only with natural scrolling; the flick always goes by the fingers
+  bool right = direction == deskflow::GestureDirection::Right;
+  @autoreleasepool {
+    NSEvent *scroll = [NSEvent eventWithCGEvent:event];
+    if (scroll != nil && !scroll.directionInvertedFromDevice) {
+      right = !right;
+    }
+  }
+  sendEvent(
+      EventTypes::PrimaryComputerGesture,
+      GestureInfo::alloc(right ? deskflow::GestureDirection::Back : deskflow::GestureDirection::Forward)
+  );
 }
 
 double OSXComputer::getScrollSpeed() const

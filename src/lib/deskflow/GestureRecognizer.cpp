@@ -22,6 +22,10 @@ const char *gestureDirectionName(GestureDirection direction)
     return "up";
   case Down:
     return "down";
+  case Back:
+    return "back";
+  case Forward:
+    return "forward";
   case None:
     break;
   }
@@ -42,6 +46,10 @@ GestureDirection opposite(GestureDirection direction)
     return Down;
   case Down:
     return Up;
+  case Back:
+    return Forward;
+  case Forward:
+    return Back;
   case None:
     break;
   }

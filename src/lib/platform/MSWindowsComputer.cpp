@@ -731,6 +731,12 @@ void MSWindowsComputer::fakeMouseRelativeMove(int32_t dx, int32_t dy) const
 
 void MSWindowsComputer::fakeMouseWheel(ScrollDelta delta) const
 {
+  if (delta.x != 0 && m_swipeNavigation.swallowsScroll(MSWindowsSwipeNavigation::Clock::now())) {
+    delta.x = 0;
+    if (delta.y == 0) {
+      return;
+    }
+  }
   delta = applyScrollModifier(delta);
   m_desks->fakeMouseWheel(delta.x, delta.y);
 }
@@ -742,8 +748,27 @@ void MSWindowsComputer::updateKeys()
 
 void MSWindowsComputer::fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
 {
+  if (id == kKeySwipeBack || id == kKeySwipeForward) {
+    swipeNavigate(id == kKeySwipeBack);
+    return;
+  }
   PlatformComputer::fakeKeyDown(id, mask, button, lang);
   updateMouseKeys();
+}
+
+void MSWindowsComputer::swipeNavigate(bool back)
+{
+  if (!MSWindowsSwipeNavigation::isSupportedUnderCursor()) {
+    LOG_DEBUG("swipe %s: no browser or explorer window under the cursor, ignored", back ? "back" : "forward");
+    return;
+  }
+  LOG_DEBUG("swipe %s", back ? "back" : "forward");
+
+  // the side buttons of a mouse: they go to the window under the cursor, like the swipe
+  const ButtonID button = back ? kButtonExtra0 : kButtonExtra1;
+  m_desks->fakeMouseButton(button, true);
+  m_desks->fakeMouseButton(button, false);
+  m_swipeNavigation.navigated(MSWindowsSwipeNavigation::Clock::now());
 }
 
 bool MSWindowsComputer::fakeKeyRepeat(

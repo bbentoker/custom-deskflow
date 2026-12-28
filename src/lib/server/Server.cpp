@@ -1495,10 +1495,18 @@ void Server::handleGestureEvent(const Event &event)
     }
     key = kKeyEscape;
     break;
+  case Back:
+    key = kKeySwipeBack;
+    break;
+  case Forward:
+    key = kKeySwipeForward;
+    break;
   case None:
     return;
   }
-  m_gestureTaskViewOpen = (direction == deskflow::GestureDirection::Up);
+  if (direction != deskflow::GestureDirection::Back && direction != deskflow::GestureDirection::Forward) {
+    m_gestureTaskViewOpen = (direction == deskflow::GestureDirection::Up);
+  }
 
   LOG_INFO(
       "gesture: swipe %s -> key 0x%04x mods 0x%04x on \"%s\"", deskflow::gestureDirectionName(direction), key, modifiers,

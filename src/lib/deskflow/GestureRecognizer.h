@@ -17,7 +17,9 @@ enum class GestureDirection
   Left,
   Right,
   Up,
-  Down
+  Down,
+  Back,   //!< quick two-finger flick to the right, see ScrollFlickRecognizer
+  Forward //!< the same to the left
 };
 
 const char *gestureDirectionName(GestureDirection direction);

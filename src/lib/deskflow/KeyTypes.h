@@ -269,6 +269,9 @@ static const KeyID kKeyAppUser2 = 0xE0B7;
 static const KeyID kKeyBrightnessDown = 0xE0B8;
 static const KeyID kKeyBrightnessUp = 0xE0B9;
 static const KeyID kKeyMissionControl = 0xE0C0;
+// fork: a two-finger flick, not a real key; a client that does not know them ignores them
+static const KeyID kKeySwipeBack = 0xE0D0;
+static const KeyID kKeySwipeForward = 0xE0D1;
 static const KeyID kKeyLaunchpad = 0xE0C1;
 
 //@}

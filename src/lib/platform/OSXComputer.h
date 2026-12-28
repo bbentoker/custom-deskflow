@@ -11,6 +11,7 @@
 #include <atomic>
 
 #include "deskflow/PlatformComputer.h"
+#include "deskflow/ScrollFlickRecognizer.h"
 #include "platform/OSXClipboard.h"
 #include "platform/OSXPowerManager.h"
 
@@ -334,6 +335,11 @@ private:
   // fork: fractions of a wheel unit carried between trackpad scroll events (event tap thread only)
   double m_scrollRestX = 0.0;
   double m_scrollRestY = 0.0;
+
+  // fork: a quick sideways two-finger flick goes back or forward on a client
+  void watchForFlick(CGEventRef event);
+  deskflow::ScrollFlickRecognizer m_scrollFlick; // event tap thread only
+  std::atomic<bool> m_flickEnabled = false;
   CFRunLoopRef m_eventTapRunLoop = nullptr;
 
   // for double click coalescing.

@@ -26,6 +26,13 @@ if (WIN32)
     SOURCE MSWindowsBrightnessTests.cpp
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/platform"
   )
+  create_test(
+    NAME MSWindowsSwipeNavigationTests
+    DEPENDS platform
+    LIBS base arch
+    SOURCE MSWindowsSwipeNavigationTests.cpp
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/platform"
+  )
 elseif(APPLE)
   create_test(
     NAME OSXClipboardTests
