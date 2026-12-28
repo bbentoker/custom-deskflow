@@ -338,6 +338,11 @@ private:
 
   // fork: a quick sideways two-finger flick goes back or forward on a client
   void watchForFlick(CGEventRef event);
+
+  // fork: with the Mission Control key as a hot key, Option+Tab does its normal job on this mac.
+  // returns true if the event was used and must not reach the system.
+  bool onOverviewKeys(CGEventRef event);
+
   deskflow::ScrollFlickRecognizer m_scrollFlick; // event tap thread only
   std::atomic<bool> m_flickEnabled = false;
   CFRunLoopRef m_eventTapRunLoop = nullptr;

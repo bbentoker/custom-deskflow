@@ -351,6 +351,7 @@ private:
   void syncClipboards();
   qint64 msUntilMouseIdle() const;
   void onScreensaver(bool activated);
+  bool isTaskViewKey(KeyID id, KeyModifierMask mask) const;
   void onKeyDown(KeyID, KeyModifierMask, KeyButton, const std::string &, const char *computers);
   void onKeyUp(KeyID, KeyModifierMask, KeyButton, const char *computers);
   void onKeyRepeat(KeyID, KeyModifierMask, int32_t, KeyButton, const std::string &);

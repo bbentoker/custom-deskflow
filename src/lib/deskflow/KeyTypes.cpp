@@ -119,6 +119,7 @@ const KeyNameMapEntry kKeyNameMap[] = {
     {"Menu", kKeyMenu},
     {"Meta_L", kKeyMeta_L},
     {"Meta_R", kKeyMeta_R},
+    {"MissionControl", kKeyMissionControl},
     {"NumLock", kKeyNumLock},
     {"PageDown", kKeyPageDown},
     {"PageUp", kKeyPageUp},

@@ -1868,12 +1868,33 @@ void Server::onScreensaver(bool activated)
   }
 }
 
+bool Server::isTaskViewKey(KeyID id, KeyModifierMask mask) const
+{
+  if (m_active == m_primaryClient) {
+    return false;
+  }
+  if (id == kKeyMissionControl) {
+    return true;
+  }
+  static const KeyModifierMask kModifiers =
+      KeyModifierShift | KeyModifierControl | KeyModifierAlt | KeyModifierSuper | KeyModifierMeta;
+  if (id != kKeyTab || (mask & kModifiers) != KeyModifierAlt) {
+    return false;
+  }
+  const Config::ScreenOptions *options = m_config->getOptions(getName(m_active));
+  if (options == nullptr) {
+    return false;
+  }
+  const auto option = options->find(kOptionMacStyleShortcuts);
+  return option != options->end() && option->second != 0;
+}
+
 void Server::onKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang, const char *computers)
 {
   LOG_VERBOSE("onKeyDown id=%d mask=0x%04x button=0x%04x lang=%s", id, mask, button, lang.c_str());
   assert(m_active != nullptr);
-  // the Mission Control key opens and closes Task View on a Windows client, so a swipe down can close it too
-  m_gestureTaskViewOpen = id == kKeyMissionControl && m_active != m_primaryClient && !m_gestureTaskViewOpen;
+  // the Mission Control key (or Option+Tab, with Mac-style shortcuts) opens and closes Task View on a Windows client, so a swipe down can close it too
+  m_gestureTaskViewOpen = isTaskViewKey(id, mask) && !m_gestureTaskViewOpen;
   syncClipboardsBeforeInput();
 
   // relay

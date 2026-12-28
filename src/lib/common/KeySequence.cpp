@@ -62,6 +62,8 @@ static const struct
     {Qt::Key_Launch0, "AppUser1"},
     {Qt::Key_Launch1, "AppUser2"},
     {Qt::Key_Select, "Select"},
+    // fork: Qt has no key for Mission Control (F3 on a Mac keyboard)
+    {Qt::Key_TaskPane, "MissionControl"},
     {Qt::Key_Plus, "Plus"},
     {Qt::Key_Comma, "Comma"},
     {Qt::Key_Semicolon, "Semicolon"},

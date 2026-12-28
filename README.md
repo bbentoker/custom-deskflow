@@ -33,7 +33,7 @@ Copy files or folders in Finder or Explorer and paste them on the other computer
 
 ### Trackpad gestures
 
-With the cursor on Windows, swipe on the Mac trackpad with 3 or 4 fingers: left and right switch Windows desktops, up opens Task View, down closes it. The Mission Control key (F3) opens and closes Task View too.
+With the cursor on Windows, swipe on the Mac trackpad with 3 or 4 fingers: left and right switch Windows desktops, up opens Task View, down closes it. The Mission Control key (F3) opens and closes Task View too. It can also be a hotkey, for example to switch between the computers; ⌥Tab then opens Mission Control on the Mac.
 
 In a browser or File Explorer on Windows, a quick flick with two fingers goes back (right) or forward (left). Slower sideways scrolling still scrolls.
 
@@ -53,7 +53,7 @@ When the server's IP address changes, type the new one and click Connect: the cl
 
 ### Mac-style shortcuts
 
-A per-computer option for a Windows PC driven from a Mac keyboard (Computer settings, under Modifier keys). With it on, ⌘ works like on a Mac: ⌘Tab switches windows (Alt+Tab), ⌘C copies (Ctrl+C), ⌘Q closes a window (Alt+F4), ⌘Space opens search, ⌘M minimizes, ⌘⇧S takes a screenshot (Win+Shift+S). ⌃ becomes the Windows key (⌃ alone opens Start, ⌃L locks). ⌃Tab stays Ctrl+Tab. It overrides the Ctrl, Alt and Super modifier settings; other ⌥ shortcuts and characters work as before. The client does the translation, so the PC needs this fork.
+A per-computer option for a Windows PC driven from a Mac keyboard (Computer settings, under Modifier keys). With it on, ⌘ works like on a Mac: ⌘Tab switches windows (Alt+Tab), ⌘C copies (Ctrl+C), ⌘Q closes a window (Alt+F4), ⌘Space opens search, ⌘M minimizes, ⌘⇧S takes a screenshot (Win+Shift+S). ⌥Tab opens Task View. ⌃ becomes the Windows key (⌃ alone opens Start, ⌃L locks). ⌃Tab stays Ctrl+Tab. It overrides the Ctrl, Alt and Super modifier settings; other ⌥ shortcuts and characters work as before. The client does the translation, so the PC needs this fork.
 
 ### Brightness keys on Windows
 

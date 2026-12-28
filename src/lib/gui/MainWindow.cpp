@@ -612,12 +612,12 @@ void MainWindow::updateMacStyleButton()
   if (names.isEmpty())
     tip = tr("Add another computer in Configure Server first.");
   else if (all)
-    tip = tr("Mac-style shortcuts are on for %1. ⌘Tab switches windows, ⌘C copies, "
+    tip = tr("Mac-style shortcuts are on for %1. ⌘Tab switches windows, ⌘C copies, ⌥Tab opens Task View, "
              "⌘⇧S takes a screenshot, ⌃ is the Windows key. Click to turn off.")
               .arg(names.join(QStringLiteral(", ")));
   else if (on.isEmpty())
     tip = tr("Mac-style shortcuts are off. Click to make ⌘ work like on a Mac on %1: ⌘Tab switches windows, "
-             "⌘C copies, ⌘⇧S takes a screenshot, ⌃ is the Windows key.")
+             "⌘C copies, ⌥Tab opens Task View, ⌘⇧S takes a screenshot, ⌃ is the Windows key.")
               .arg(names.join(QStringLiteral(", ")));
   else
     tip = tr("Mac-style shortcuts are on for %1 only. Click to turn them on for all.")

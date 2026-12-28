@@ -36,6 +36,7 @@
 #include "platform/OSXPasteboardPeeker.h"
 #include "platform/OSXScreenSaver.h"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <AppKit/NSEvent.h>
@@ -43,6 +44,7 @@
 #include <AvailabilityMacros.h>
 #include <IOKit/hidsystem/event_status_driver.h>
 #include <dispatch/dispatch.h>
+#include <dlfcn.h>
 #include <libproc.h>
 #include <mach-o/dyld.h>
 #include <math.h>
@@ -82,6 +84,10 @@ void avoidSupression();
 void logCursorVisibility();
 void avoidHesitatingCursor();
 std::string describeWindowsAt(CGPoint at);
+void openMissionControl();
+
+// the key above 3 on a Mac keyboard
+static const uint32_t s_missionControlVK = 160;
 
 const double kCursorWatchSeconds = 0.5;
 
@@ -366,8 +372,13 @@ uint32_t OSXComputer::registerHotKey(KeyID key, KeyModifierMask mask)
     }
   } else {
     EventHotKeyID hkid = {'SNRG', (uint32_t)id};
-    OSStatus status = RegisterEventHotKey(macKey, macMask, hkid, GetApplicationEventTarget(), 0, &ref);
-    okay = (status == noErr);
+    if (key == kKeyMissionControl) {
+      // the system keeps this key for itself; the event tap takes it first (see onOverviewKeys)
+      okay = true;
+    } else {
+      OSStatus status = RegisterEventHotKey(macKey, macMask, hkid, GetApplicationEventTarget(), 0, &ref);
+      okay = (status == noErr);
+    }
     m_hotKeyToIDMap[HotKeyItem(macKey, macMask)] = id;
   }
 
@@ -401,7 +412,7 @@ void OSXComputer::unregisterHotKey(uint32_t id)
   if (i->second.getRef() != nullptr) {
     okay = (UnregisterEventHotKey(i->second.getRef()) == noErr);
   } else {
-    okay = false;
+    okay = m_hotKeyToIDMap.count(i->second) > 0; // a key without a system hot key
     // XXX -- this is inefficient
     for (ModifierHotKeyMap::iterator j = m_modifierHotKeys.begin(); j != m_modifierHotKeys.end(); ++j) {
       if (j->second == id) {
@@ -1420,6 +1431,49 @@ void OSXComputer::onScrollWheel(CGEventRef event)
   }
 }
 
+void openMissionControl()
+{
+  // private, but it is what the Mission Control app itself uses; it closes it too
+  using Send = void (*)(CFStringRef, int);
+  static const auto send = reinterpret_cast<Send>(dlsym(RTLD_DEFAULT, "CoreDockSendNotification"));
+  if (send == nullptr) {
+    LOG_WARN("cannot open mission control on this macos version");
+    return;
+  }
+  send(CFSTR("com.apple.expose.awake"), 0);
+}
+
+bool OSXComputer::onOverviewKeys(CGEventRef event)
+{
+  const CGEventType type = CGEventGetType(event);
+  if (type != kCGEventKeyDown && type != kCGEventKeyUp) {
+    return false;
+  }
+  const auto key = static_cast<uint32_t>(CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode));
+  if ((key != s_missionControlVK && key != kVK_Tab) || m_hotKeyToIDMap.count(HotKeyItem(s_missionControlVK, 0)) == 0) {
+    return false;
+  }
+  const uint32_t modifiers =
+      m_keyState->mapModifiersToCarbon(CGEventGetFlags(event)) & (cmdKey | shiftKey | optionKey | controlKey);
+  const bool repeat = CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat) != 0;
+
+  if (key == s_missionControlVK && modifiers == 0) {
+    if (!repeat) {
+      onKey(event);
+    }
+    return true;
+  }
+
+  // on a client the key goes there as usual
+  if (key == kVK_Tab && modifiers == optionKey && m_isOnComputer) {
+    if (type == kCGEventKeyDown && !repeat) {
+      openMissionControl();
+    }
+    return true;
+  }
+  return false;
+}
+
 void OSXComputer::watchForFlick(CGEventRef event)
 {
   // on the mac itself the apps do this on their own
@@ -1428,7 +1482,8 @@ void OSXComputer::watchForFlick(CGEventRef event)
     return;
   }
 
-  const double time = static_cast<double>(CGEventGetTimestamp(event)) / 1e9;
+  // not the event's own time: its unit is not nanoseconds on Apple Silicon
+  const double time = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
   const int64_t phase = CGEventGetIntegerValueField(event, kCGScrollWheelEventScrollPhase);
   if (phase == kCGScrollPhaseBegan) {
     m_scrollFlick.begin(time);
@@ -1964,6 +2019,9 @@ CGEventRef OSXComputer::handleCGInputEvent(CGEventTapProxy proxy, CGEventType ty
   case kCGEventKeyDown:
   case kCGEventKeyUp:
   case kCGEventFlagsChanged:
+    if (computer->onOverviewKeys(event)) {
+      return nullptr;
+    }
     computer->onKey(event);
     break;
   case kCGEventTapDisabledByTimeout:
