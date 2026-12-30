@@ -100,11 +100,12 @@ You need [Homebrew](https://brew.sh) and Apple's command line tools (`xcode-sele
 3. Install it to Applications:
 
    ```bash
-   cmake --install build --prefix /Applications
+   rm -rf "/Applications/Custom Deskflow.app"
+   ditto "build/bin/Custom Deskflow.app" "/Applications/Custom Deskflow.app"
    ```
 
-   Lines such as `ERROR: Cannot resolve rpath "@rpath/QtPdf…"` are harmless: they are about optional Qt
-   plugins the app does not use.
+   The app uses the Qt from Homebrew, so keep `qt` installed. Do not use `cmake --install` with Homebrew's Qt:
+   it leaves out the part that draws the icons, and the buttons stay empty.
 
 4. Open **Custom Deskflow**. macOS asks for the Accessibility permission and the app closes. Turn it on in
    **System Settings → Privacy & Security → Accessibility**, then open the app again. If macOS also asks
