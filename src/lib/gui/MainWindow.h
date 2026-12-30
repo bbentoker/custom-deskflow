@@ -104,6 +104,7 @@ private:
   void resetCore();
   void toggleMacStyleShortcuts();
   void updateMacStyleButton();
+  void setupCleaningMode();
 
   void showMyFingerprint();
   void updateSecurityIcon(bool visible);
@@ -207,6 +208,7 @@ private:
   QAction *m_actionRestartCore = nullptr;
   QAction *m_actionStopCore = nullptr;
   QAction *m_actionShowHelp = nullptr;
+  QAction *m_actionCleaningMode = nullptr;
 
   // Network monitoring
   NetworkMonitor *m_networkMonitor = nullptr;

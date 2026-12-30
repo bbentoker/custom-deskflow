@@ -30,10 +30,12 @@
 #include "gui/ipc/DaemonIpcClient.h"
 #include "gui/widgets/LogDock.h"
 #include "net/FingerprintDatabase.h"
+#include "widgets/CleaningMode.h"
 #include "widgets/StatusBar.h"
 
 #if defined(Q_OS_MACOS)
 #include "OSXFileDrag.h"
+#include "OSXInputBlocker.h"
 #endif
 
 #include <QLocale>
@@ -89,6 +91,7 @@ MainWindow::MainWindow()
       m_actionRestartCore{new QAction(this)},
       m_actionStopCore{new QAction(this)},
       m_actionShowHelp{new QAction(this)},
+      m_actionCleaningMode{new QAction(this)},
       m_networkMonitor{new NetworkMonitor(this)}
 {
   ui->setupUi(this);
@@ -138,6 +141,7 @@ MainWindow::MainWindow()
   QLocalServer::removeServer(m_guiSocketName);
   m_guiDupeChecker->listen(m_guiSocketName);
 
+  setupCleaningMode();
   createMenuBar();
   setupControls();
   updateText();
@@ -598,6 +602,40 @@ bool macStyleShortcutsOn(const QString &name)
 }
 } // namespace
 
+void MainWindow::setupCleaningMode()
+{
+#ifdef Q_OS_MACOS
+  using namespace deskflow::gui;
+  auto blocker = std::make_shared<OSXInputBlocker>();
+  auto *cleaning = new CleaningMode(
+      {[blocker] { return blocker->start(); }, [blocker] { blocker->stop(); },
+       [blocker] { return blocker->exitProgress(); }, &raiseAboveEverything},
+      this
+  );
+  connect(m_actionCleaningMode, &QAction::triggered, cleaning, &CleaningMode::start);
+  connect(ui->btnCleaningMode, &QPushButton::clicked, cleaning, &CleaningMode::start);
+  connect(cleaning, &CleaningMode::blocked, this, [this] {
+    QMessageBox::warning(
+        this, kAppName,
+        tr("The keyboard and trackpad could not be turned off. Allow %1 in System Settings > Privacy & Security > "
+           "Accessibility, then try again.")
+            .arg(kAppName)
+    );
+  });
+
+  const auto icon = QIcon::fromTheme(QStringLiteral("edit-clear-all"));
+  m_actionCleaningMode->setIcon(icon);
+  m_actionCleaningMode->setMenuRole(QAction::NoRole);
+  ui->btnCleaningMode->setIcon(icon);
+  ui->btnCleaningMode->setToolTip(
+      tr("Cleaning mode: turns the keyboard and trackpad off for 1 minute so you can wipe them. The Mac stays unlocked.")
+  );
+#else
+  m_actionCleaningMode->setVisible(false);
+  ui->btnCleaningMode->setVisible(false);
+#endif
+}
+
 void MainWindow::updateMacStyleButton()
 {
   const auto names = otherComputerNames(m_serverConfig);
@@ -856,6 +894,7 @@ void MainWindow::createMenuBar()
   m_menuFile->addSeparator();
   m_menuFile->addAction(m_actionQuit);
 
+  m_menuEdit->addAction(m_actionCleaningMode);
   m_menuEdit->addAction(m_actionSettings);
 
   m_menuView->addAction(m_logDock->toggleViewAction());
@@ -876,8 +915,10 @@ void MainWindow::setupTrayIcon()
 {
   auto trayMenu = new QMenu(this);
   trayMenu->addActions(
-      {m_actionStartCore, m_actionRestartCore, m_actionStopCore, m_actionMinimize, m_actionRestore, m_actionTrayQuit}
+      {m_actionStartCore, m_actionRestartCore, m_actionStopCore, m_actionCleaningMode, m_actionMinimize, m_actionRestore,
+       m_actionTrayQuit}
   );
+  trayMenu->insertSeparator(m_actionCleaningMode);
   trayMenu->insertSeparator(m_actionMinimize);
   trayMenu->insertSeparator(m_actionTrayQuit);
   m_trayIcon->setContextMenu(trayMenu);
@@ -1275,6 +1316,7 @@ void MainWindow::updateText()
   //: %1 will be the replaced with the appname
   m_actionRestore->setText(tr("&Open %1").arg(kAppName));
   m_actionSettings->setText(tr("&Preferences"));
+  m_actionCleaningMode->setText(tr("&Cleaning mode"));
   m_actionStartCore->setText(tr("&Start"));
   m_actionRestartCore->setText(tr("Rest&art"));
   m_actionStopCore->setText(tr("S&top"));

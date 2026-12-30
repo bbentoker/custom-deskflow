@@ -12,11 +12,14 @@ if(APPLE)
     OSXFileDrag.mm
     OSXHelpers.h
     OSXHelpers.mm
+    OSXInputBlocker.h
+    OSXInputBlocker.mm
   )
 endif()
 
 add_library(${target} STATIC
   ${platform_sources}
+  CleaningExitHold.h
   ComputerSetupModel.cpp
   ComputerSetupModel.h
   Diagnostic.cpp
@@ -99,6 +102,8 @@ add_library(${target} STATIC
   validators/ValidationError.h
   validators/IpAddressValidator.cpp
   validators/IpAddressValidator.h
+  widgets/CleaningMode.cpp
+  widgets/CleaningMode.h
   widgets/ComputerSetupView.cpp
   widgets/ComputerSetupView.h
   widgets/ScreenLayoutView.cpp

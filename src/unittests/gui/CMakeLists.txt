@@ -10,3 +10,11 @@ create_test(
   SOURCE LoggerTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
 )
+
+create_test(
+  NAME CleaningModeTests
+  DEPENDS gui
+  LIBS Qt6::Widgets
+  SOURCE CleaningModeTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
+)
