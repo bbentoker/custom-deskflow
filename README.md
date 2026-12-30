@@ -2,7 +2,7 @@
 
 **One keyboard, mouse and trackpad for a Mac and a Windows PC, working as if they were one computer.**
 
-<p align="center"><img src="docs/media/hero.gif" width="880" alt="A Windows PC and a MacBook on a desk sharing one trackpad: files dragged and copied between them, a trackpad swipe switching Windows desktops, an image pasted, a page scrolled, and the screen layout editor"></p>
+<p align="center"><img src="docs/media/hero.gif" width="880" alt="A clay-style 3D desk with a Windows PC and a MacBook sharing one keyboard and trackpad: the cursor crosses between the screens, a file is dragged over, a photo is copied and pasted, and a trackpad swipe opens Task View"></p>
 
 - **Drag and drop files** between the Mac and Windows, both ways.
 - **Copy and paste files**, images and text from one computer to the other.
