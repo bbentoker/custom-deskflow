@@ -66,15 +66,137 @@ This is a personal project, shared as is.
 - **Tested:** a Mac on macOS 26 as the server, with one Windows 10 PC as the client.
 - **Not tested:** Linux, Windows as the server, a Mac as the client, more than one client.
 - **Works with official Deskflow:** yes, for everything Deskflow already does. Copying and dragging files needs this fork on both computers (it uses protocol 1.9; official Deskflow uses 1.8 and simply does not get the file features).
-- **No prebuilt downloads.** You build it from source.
+- **You build it from source:** see [Build and install](#build-and-install).
 
-## Building
+## Build and install
 
-Follow Deskflow's own [build guide](docs/dev/build.md), then:
+Build the app on each computer: the **server** is the one whose keyboard and trackpad you use (the Mac),
+the **client** is the other one (the Windows PC). Then [connect them](#connect-the-two-computers).
 
-- Configure with `-DDESKFLOW_DEV_IDENTITY=ON` to name the app "Custom Deskflow", with its own settings, so it can live next to an official Deskflow install. Run only one of them at a time: their background services block each other.
-- On a Mac, a stable code signature keeps the Accessibility permission across rebuilds; see [docs/fork/MAC-SETUP.md](docs/fork/MAC-SETUP.md).
-- Notes on how I build the Windows client: [docs/fork/WINDOWS-SETUP.md](docs/fork/WINDOWS-SETUP.md).
+`-DDESKFLOW_DEV_IDENTITY=ON` names the app "Custom Deskflow" and gives it its own settings, so it can stay
+next to an official Deskflow. Run only one of the two at a time: their background services block each other.
+
+### Mac
+
+You need [Homebrew](https://brew.sh) and Apple's command line tools (`xcode-select --install`).
+
+1. Install the build tools. Qt is a large download.
+
+   ```bash
+   brew install cmake ninja openssl@3 qt
+   ```
+
+2. Get the source and build it:
+
+   ```bash
+   git clone https://github.com/bbentoker/custom-deskflow.git
+   cd custom-deskflow
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+     -DDESKFLOW_DEV_IDENTITY=ON -DSKIP_BUILD_TESTS=ON \
+     -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix openssl@3)"
+   cmake --build build
+   ```
+
+3. Install it to Applications:
+
+   ```bash
+   cmake --install build --prefix /Applications
+   ```
+
+   Lines such as `ERROR: Cannot resolve rpath "@rpath/QtPdf…"` are harmless: they are about optional Qt
+   plugins the app does not use.
+
+4. Open **Custom Deskflow**. macOS asks for the Accessibility permission and the app closes. Turn it on in
+   **System Settings → Privacy & Security → Accessibility**, then open the app again. If macOS also asks
+   for access to the local network, allow it.
+
+After a rebuild, macOS can forget the Accessibility permission. Remove Custom Deskflow from that list and add
+it again, or sign your builds with your own certificate: see
+[macOS codesign](docs/dev/build.md#macos-codesign).
+
+### Windows
+
+1. Install the tools, in PowerShell:
+
+   ```powershell
+   winget install Git.Git
+   winget install Microsoft.DotNet.SDK.9
+   winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre --includeRecommended"
+   ```
+
+2. Install Qt 6.7 or newer with the [Qt online installer](https://www.qt.io/download-qt-installer-oss)
+   (needs a free Qt account). Choose the **MSVC 2022 64-bit** kit.
+
+3. Open a new PowerShell window. Install vcpkg, which builds OpenSSL, and WiX, which makes the installer:
+
+   ```powershell
+   git clone https://github.com/microsoft/vcpkg C:\vcpkg
+   C:\vcpkg\bootstrap-vcpkg.bat
+   dotnet tool install --global wix --version 5.0.2
+   wix extension add --global WixToolset.UI.wixext/5.0.2
+   wix extension add --global WixToolset.Util.wixext/5.0.2
+   wix extension add --global WixToolset.Firewall.wixext/5.0.2
+   ```
+
+4. Open **x64 Native Tools Command Prompt for VS 2022** from the Start menu. Put your Qt version in the first
+   line, then get the source and build it. Keep the folder path short. The first run also builds OpenSSL, so it
+   takes longer.
+
+   ```bat
+   set PATH=C:\Qt\6.12.1\msvc2022_64\bin;%PATH%
+   mkdir C:\src
+   cd /d C:\src
+   git clone https://github.com/bbentoker/custom-deskflow.git
+   cd custom-deskflow
+   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+     -DDESKFLOW_DEV_IDENTITY=ON -DSKIP_BUILD_TESTS=ON ^
+     -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake ^
+     -DVCPKG_TARGET_TRIPLET=x64-windows-release
+   cmake --build build --target package
+   ```
+
+5. Run the installer `build\custom-deskflow-…-win-x64.msi`. It also adds the background service, which lets
+   the mouse work over administrator windows and the login screen, and the firewall rules. Then open
+   **Custom Deskflow** from the Start menu.
+
+   Without WiX, the last command stops with `Could not find the 'wix' executable`, but it has already made
+   `build\custom-deskflow-…-win-x64-portable.zip`. Unpack that and run `custom-deskflow.exe`. It has no
+   service, so the cursor can stop over administrator windows.
+
+### Connect the two computers
+
+Both computers must be on the same network.
+
+1. **On the Mac**, select **Use this computer's keyboard and mouse**, then click **Start**. The window shows the
+   Mac's address as **Suggested IP**.
+2. **On Windows**, select **Use another computer's mouse and keyboard**, type that IP address into
+   **Connect to**, then click **Connect**.
+3. Each computer shows a fingerprint the first time. Check that it matches the one on the other computer, then
+   click **Yes**.
+4. The Mac tells you that a new client was accepted. Close that message, and in **Server Configuration** drag
+   the Windows screen to where it stands on your desk. Click **OK**.
+5. Move the cursor over the edge where the two screens touch.
+
+If it does not connect, check that the firewall on the Mac allows Custom Deskflow and that nothing blocks
+port 24800.
+
+### Update
+
+Quit the app on that computer, then in the `custom-deskflow` folder:
+
+```bash
+git checkout -- translations
+git pull
+```
+
+Then repeat the build and install steps. The first command drops changes the build makes to the translation
+files. Update both computers, so that they have the same features.
+
+### Other systems and details
+
+Linux is not tested with this fork; Deskflow's own [build guide](docs/dev/build.md) covers its packages and all
+build options. My own setup notes are in [MAC-SETUP.md](docs/fork/MAC-SETUP.md) and
+[WINDOWS-SETUP.md](docs/fork/WINDOWS-SETUP.md).
 
 ## How the file features work
 
