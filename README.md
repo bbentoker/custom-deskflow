@@ -1,6 +1,6 @@
 # Custom Deskflow
 
-**One keyboard, mouse and trackpad for a Mac and a Windows PC, working as if they were one computer.**
+**Use your Mac's keyboard and trackpad on your Windows PC.**
 
 <p align="center"><img src="docs/media/hero.webp" width="880" alt="A walnut desk with a Windows PC, a monitor and a MacBook sharing one keyboard and trackpad: the cursor crosses between the screens, a file is dragged over, a photo is copied and pasted, and a trackpad swipe opens Task View"></p>
 
@@ -18,6 +18,77 @@
 
 Deskflow lets you use one keyboard and mouse across several computers. This fork adds the features I
 was missing when working between a Mac and a Windows PC every day.
+
+## Download
+
+Get the files from the [latest release](https://github.com/bbentoker/custom-deskflow/releases/latest).
+Install Custom Deskflow on **both** computers.
+
+| Your computer | File | Needs |
+| --- | --- | --- |
+| Mac with Apple Silicon (M1 or newer) | `custom-deskflow-…-macos-arm64.dmg` | macOS 15 or newer |
+| Mac with an Intel chip | `custom-deskflow-…-macos-x86_64.dmg` | macOS 15 or newer |
+| Windows PC (64-bit) | `custom-deskflow-…-win-x64.msi` | Microsoft Visual C++ Redistributable |
+
+The apps are not signed, so your computer asks you to confirm the first time.
+
+### Mac
+
+1. Open the dmg and drag **Custom Deskflow** to Applications.
+2. Open it. macOS blocks it.
+3. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+   Or run this in Terminal instead, then open the app:
+
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/Custom Deskflow.app"
+   ```
+
+4. Allow the Accessibility permission in **System Settings → Privacy & Security → Accessibility**, then open
+   the app again. If macOS asks for access to the local network, allow it.
+
+### Windows
+
+1. Install the latest [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+2. Run the `.msi`. If SmartScreen appears, choose **More info**, then **Run anyway**.
+3. Open **Custom Deskflow** from the Start menu.
+
+There is also a `-portable.zip`. It needs no installation, but it has no background service, so it does not work
+over administrator windows or the login screen.
+
+### Updates
+
+The app can check for new versions and links to the download. It does not update itself: download the new file
+and install it on both computers. After an update, macOS can forget the Accessibility permission: remove Custom
+Deskflow from that list and add it again.
+
+## Connect the two computers
+
+Both computers must be on the same network.
+
+1. **On the Mac**, select **Use this computer's keyboard and mouse**, then click **Start**. The window shows the
+   Mac's address as **Suggested IP**.
+2. **On Windows**, select **Use another computer's mouse and keyboard**, type that IP address into
+   **Connect to**, then click **Connect**.
+3. Each computer shows a fingerprint the first time. Check that it matches the one on the other computer, then
+   click **Yes**.
+4. The Mac tells you that a new client was accepted. Close that message, and in **Server Configuration** drag
+   the Windows screen to where it stands on your desk. Click **OK**.
+5. Move the cursor over the edge where the two screens touch.
+
+If it does not connect, check that the firewall on the Mac allows Custom Deskflow and that nothing blocks
+port 24800.
+
+## What works where
+
+| Setup | What works |
+| --- | --- |
+| Mac server + Windows client | Everything. Tested. |
+| Windows server + Mac client | Keyboard, mouse and clipboard. File copy is expected to work, but is untested. No file drag, gestures or brightness keys. |
+| Linux | Basic sharing only. Untested. No file features. |
+| Several clients | Untested. Files cannot be copied from one client to another. |
+| Official Deskflow on the other computer | Basic sharing. No file features. |
+
+The **server** is the computer whose keyboard and trackpad you use. The **client** is the other one.
 
 ## What this fork adds
 
@@ -49,7 +120,7 @@ The server's layout is a canvas, like the displays in macOS Settings. Each compu
 
 ### Reconnect on a new address
 
-When the server's IP address changes, type the new one and click Connect: the client restarts with it. Or let it find the server itself: with TLS and fingerprint checks on, the server announces itself on the local network (UDP, same port number as the connection), and a client that cannot connect for a few seconds switches to a server whose fingerprint it already trusts. Settings: `server/announce` and `client/autoFindServer`, both on by default.
+When the server's IP address changes, type the new one and click Connect: the client restarts with it. Or let it find the server itself: with TLS and fingerprint checks on, the server announces itself on the local network (UDP, same port number as the connection), and a client that cannot connect for a few seconds switches to a server whose fingerprint it already trusts. The first connection always needs the IP address. Settings: `server/announce` and `client/autoFindServer`, both on by default.
 
 ### Mac-style shortcuts
 
@@ -61,17 +132,14 @@ With the cursor on a Windows laptop, the Mac's brightness keys change that lapto
 
 ## Status
 
-This is a personal project, shared as is.
+This is a personal project, shared as is. It is tested with a Mac on macOS 26 as the server and one Windows 10
+PC as the client. It uses protocol 1.9 and official Deskflow uses 1.8, so the two still connect, without the
+file features.
 
-- **Tested:** a Mac on macOS 26 as the server, with one Windows 10 PC as the client.
-- **Not tested:** Linux, Windows as the server, a Mac as the client, more than one client.
-- **Works with official Deskflow:** yes, for everything Deskflow already does. Copying and dragging files needs this fork on both computers (it uses protocol 1.9; official Deskflow uses 1.8 and simply does not get the file features).
-- **You build it from source:** see [Build and install](#build-and-install).
+## Build from source
 
-## Build and install
-
-Build the app on each computer: the **server** is the one whose keyboard and trackpad you use (the Mac),
-the **client** is the other one (the Windows PC). Then [connect them](#connect-the-two-computers).
+You do not need this if you use the [download](#download). Build the app on each computer, then
+[connect them](#connect-the-two-computers).
 
 `-DDESKFLOW_DEV_IDENTITY=ON` names the app "Custom Deskflow" and gives it its own settings, so it can stay
 next to an official Deskflow. Run only one of the two at a time: their background services block each other.
@@ -164,24 +232,7 @@ it again, or sign your builds with your own certificate: see
    `build\custom-deskflow-…-win-x64-portable.zip`. Unpack that and run `custom-deskflow.exe`. It has no
    service, so the cursor can stop over administrator windows.
 
-### Connect the two computers
-
-Both computers must be on the same network.
-
-1. **On the Mac**, select **Use this computer's keyboard and mouse**, then click **Start**. The window shows the
-   Mac's address as **Suggested IP**.
-2. **On Windows**, select **Use another computer's mouse and keyboard**, type that IP address into
-   **Connect to**, then click **Connect**.
-3. Each computer shows a fingerprint the first time. Check that it matches the one on the other computer, then
-   click **Yes**.
-4. The Mac tells you that a new client was accepted. Close that message, and in **Server Configuration** drag
-   the Windows screen to where it stands on your desk. Click **OK**.
-5. Move the cursor over the edge where the two screens touch.
-
-If it does not connect, check that the firewall on the Mac allows Custom Deskflow and that nothing blocks
-port 24800.
-
-### Update
+### Update a source build
 
 Quit the app on that computer, then in the `custom-deskflow` folder:
 
@@ -212,6 +263,11 @@ build options. My own setup notes are in [MAC-SETUP.md](docs/fork/MAC-SETUP.md) 
 - Dropping a dragged file on top of another file's icon, or onto a name that already exists, can be refused.
 - Network paths (`\\server\share`) are not copied from Windows.
 - The gestures read the Mac trackpad through a private macOS framework, which a future macOS update could change.
+
+## Report a problem
+
+Open an [issue on this fork](https://github.com/bbentoker/custom-deskflow/issues). For security problems, do not
+open an issue: follow the [security policy](docs/Security.md).
 
 ## Credits and license
 

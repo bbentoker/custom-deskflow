@@ -1,24 +1,23 @@
-## Important
- If your having an issue. Always try the [continuous](https://github.com/deskflow/deskflow/releases/tag/continuous) version. <br/>
- Many bugs are fixed between releases and yours could be one of them.
+## Where to report
 
-## Note
- When providing version information always use the copy button on the about dialog.<br/>
- This will include the version as well as the OS Type OS Version, Processor Architecture, and session type
- 
-### If You have Found an issue not fixed by continuous
+Custom Deskflow is an unofficial, personal fork of [Deskflow](https://github.com/deskflow/deskflow).
+It is maintained in spare time, so replies can be slow.
 
-Check the existing [issues](https://github.com/deskflow/deskflow/issues?q=is%3Aissue) to see if someone has reported the issue your experiencing. When searching include closed issues as they may regression, the issue be resolved or be misunderstanding.
+* A problem with this app: open an issue on [this fork](https://github.com/bbentoker/custom-deskflow/issues).
+* A problem that also happens with the official Deskflow: report it to [Deskflow](https://github.com/deskflow/deskflow/issues).
+* A security problem: do not open an issue. Follow the [Security Policy](Security.md).
 
-If a matching or similar issues exists there is no need to comment unless your comment add new information to help solve the bug. An example of a useful comment could be your platform not matching the reporters if an issues is said to be on a specific platform only. We would like to keep the issues comments on topic and uncluttered as some issues can take some time and much discussion to resolve. In most cases you should only :+1: to the issues description.
+## Before you report
 
-### Creating new issues
+Check that you have the [latest release](https://github.com/bbentoker/custom-deskflow/releases/latest).
+Search the existing [issues](https://github.com/bbentoker/custom-deskflow/issues?q=is%3Aissue), closed ones too.
+If your problem is already there, comment only when you have new information.
 
- When in doubt start by [asking a question](https://github.com/deskflow/deskflow/discussions/new?category=q-a)
+## Creating a new issue
 
-  1. Enable debug level in your log to capture the log the next time the issue happens.
-  1. Create A [New Issue](https://github.com/deskflow/deskflow/issues/new/choose)
-  1. When reporting issues make sure you include the initial version tested as well as the version of the continuous used when testing. Use the about dialogs copy button to get this information.
-  1. Include logs when reporting 
-  1. Use `<details> <summary><h3>TITLE</h3></summary LONG BLOCK TEXT</details>` tags to wrap logs and other lengthy blocks so they are collapse-able
-  1. Fill out the bug form completely, when relevant include info about the both server and clients
+  1. Set the log level to debug, then make the problem happen again.
+  1. Create a [new issue](https://github.com/bbentoker/custom-deskflow/issues/new/choose) and fill out the form.
+  1. Get the version information with the copy button in the About dialog.
+  1. Tell us about both computers, the server and the client.
+  1. Include the logs. Remove anything private first.
+  1. Wrap long logs in `<details><summary>TITLE</summary> LONG TEXT </details>` so they can be collapsed.

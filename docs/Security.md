@@ -1,22 +1,24 @@
 # Security Policy
 
+This is the policy of Custom Deskflow, an unofficial, personal fork of [Deskflow](https://github.com/deskflow/deskflow).
+
 ## Supported Versions
 
-The latest minor release is supported and receives security updates:
-https://github.com/deskflow/deskflow/releases
+Only the latest release is supported:
+https://github.com/bbentoker/custom-deskflow/releases/latest
 
 ## Reporting a Vulnerability
 
 Please report vulnerabilities privately, not on the public issue tracker.
 
 Use GitHub's private reporting form:
-https://github.com/deskflow/deskflow/security/advisories/new
+https://github.com/bbentoker/custom-deskflow/security/advisories/new
 
-That opens a draft advisory only visible to maintainers. Include a proof of concept
-if you have one.
+Include a proof of concept if you have one.
+
+If the problem also exists in the official Deskflow, report it to the Deskflow project instead:
+https://github.com/deskflow/deskflow/security/advisories/new
 
 ## What happens next
 
-We land the fix on master, ship it in a continuous build, then publish the advisory
-and proof of concept together, so a fixed build is always available at the point the
-details go public. You will be credited in the advisory unless you ask otherwise.
+This fork is maintained in spare time, so there is no promised response or fix time.

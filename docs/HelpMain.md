@@ -1,8 +1,11 @@
-Welcome to the Deskflow Help!
+Welcome to the Custom Deskflow Help!
 
 ## Introduction
-* [Homepage](https://deskflow.org) - Project home page
-* [Code](https://github.com/deskflow/deskflow) - Read the code
+Custom Deskflow is an unofficial, personal fork of [Deskflow](https://github.com/deskflow/deskflow).
+It is not made or supported by the Deskflow project. Most of the app is Deskflow's work.
+
+* [Homepage](https://github.com/bbentoker/custom-deskflow) - Download, setup and code of this fork
+* [Official Deskflow](https://deskflow.org) - The project this fork is based on
 
 ## User Guides
 * [Configuration] - Configuration files
@@ -11,14 +14,10 @@ Welcome to the Deskflow Help!
 
 ## Getting help online
 
-* View the [Wiki](https://github.com/deskflow/deskflow/wiki) Online resource
-
-### Chat with us
-* Main discussion on Matrix: [`#deskflow:matrix.org`](https://matrix.to/#/#deskflow:matrix.org) ([Matrix clients](https://matrix.org/ecosystem/clients/))
-* Discussion also happens on IRC: `#deskflow` or `#deskflow-dev` on [Libera Chat](https://libera.chat/)
-* Start a [new discussion](https://github.com/deskflow/deskflow/discussions) on our GitHub project.
+* Read the [readme](https://github.com/bbentoker/custom-deskflow#readme) of this fork
+* Search or open an [issue](https://github.com/bbentoker/custom-deskflow/issues) on this fork
+* Deskflow's [Wiki](https://github.com/deskflow/deskflow/wiki) explains the features shared with Deskflow
 
 [Configuration]:Configuration.md
 [Raising Issues]:Issues.md
 [Security Policy]:Security.md
-
