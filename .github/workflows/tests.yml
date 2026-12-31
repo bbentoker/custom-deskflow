@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: (C) 2026 Custom Deskflow contributors
+# SPDX-License-Identifier: MIT
+
+# Custom Deskflow: builds with the tests and runs them on Windows and macOS.
+
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # SKIP_BUILD_TESTS still builds the tests, it only does not run them during the build
+  CMAKE_CONFIGURE: "cmake -Bbuild -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TESTS=ON -DDESKFLOW_DEV_IDENTITY=ON"
+
+jobs:
+  test:
+    name: ${{ matrix.target.name }}
+    runs-on: ${{ matrix.target.runs-on }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: windows-x64
+            runs-on: windows-2022
+            config-args: "-G Ninja"
+            vcpkg-triplet: x64-windows-release
+            arch: amd64
+            qt-version: 6.12
+
+          - name: macos-x64
+            runs-on: macos-15-intel
+            qt-version: 6.9.3
+            config-args: '-DCMAKE_OSX_ARCHITECTURES="x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12 -DCMAKE_OSX_SYSROOT=/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk'
+
+    steps:
+      # gets the tags too, which the version number is read from
+      - name: Checkout
+        uses: sithlord48/fancy-checkout@v2
+
+      - name: Setup VC++ environment
+        if: runner.os == 'Windows'
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: ${{ matrix.target.arch }}
+          spectre: true
+
+      - name: Install dependencies
+        id: get-deps
+        uses: ./.github/actions/install-dependencies
+        with:
+          qt-version: ${{ matrix.target.qt-version }}
+          vcpkg-triplet: ${{ matrix.target.vcpkg-triplet }}
+
+      - name: Configure
+        run: ${{ env.CMAKE_CONFIGURE }} ${{ matrix.target.config-args }} ${{ steps.get-deps.outputs.vcpkg-cmake-config }}
+
+      - name: Build
+        run: cmake --build build --config Release -j8
+
+      - name: Test
+        uses: ./.github/actions/run-tests
+        with:
+          job: ${{ matrix.target.name }}

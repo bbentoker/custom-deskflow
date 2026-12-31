@@ -39,9 +39,12 @@ jobs:
             arch: amd64
             qt-version: 6.12
 
-          # macos-arm64 is not built here: GitHub never assigned Apple Silicon runners (macos-14 and
-          # macos-15) to this repository. The Apple Silicon dmg is built on a Mac and added to the
-          # release by hand until they are.
+          # On 2026-12-09 GitHub assigned no arm64 runner to this repository: a manual
+          # (workflow_dispatch) run of this workflow must be green before tagging a release.
+          - name: macos-arm64
+            runs-on: macos-15
+            qt-version: 6.12
+            config-args: '-DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14'
 
           - name: macos-x64
             runs-on: macos-15-intel
@@ -94,6 +97,19 @@ jobs:
             app="/tmp/custom-deskflow-dmg/Custom Deskflow.app"
             /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Contents/Info.plist"
             "$app/Contents/MacOS/deskflow-core" --version
+            # the highest minimum macOS of all binaries in the app, bundled libraries included
+            find "$app" -type f -print0 | xargs -0 otool -arch all -l | awk '
+              $1 == "cmd" { cmd = $2 }
+              (cmd == "LC_BUILD_VERSION" && $1 == "minos") || (cmd == "LC_VERSION_MIN_MACOSX" && $1 == "version") {
+                split($2, v, ".")
+                n = v[1] * 1000 + v[2]
+                if (n > max) { max = n; highest = $2 }
+              }
+              END {
+                if (!max) { print "no minimum macOS version found"; exit 1 }
+                print "highest minimum macOS: " highest
+                if (max > 15000) { print "newer than 15.0"; exit 1 }
+              }'
             hdiutil detach /tmp/custom-deskflow-dmg
           else
             ls build/custom-deskflow-*.msi
@@ -140,14 +156,18 @@ jobs:
             **Custom Deskflow** is an unofficial, personal fork of [Deskflow](https://github.com/deskflow/deskflow). It is not made or supported by the Deskflow project.
 
             ### Downloads
-            - **macOS (Apple Silicon):** `custom-deskflow-*-macos-arm64.dmg` (added to the release shortly after it appears)
+            - **macOS (Apple Silicon):** `custom-deskflow-*-macos-arm64.dmg`
             - **macOS (Intel):** `custom-deskflow-*-macos-x86_64.dmg`
             - **Windows:** `custom-deskflow-*-win-x64.msi` (installer, with the service), or the `-portable.zip`
+
+            Both dmg files need **macOS 15 or newer**.
+
+            The Windows installer needs the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe), latest version. Install it first.
 
             Copying and dragging files needs Custom Deskflow on both computers.
 
             ### The packages are not signed
-            - **macOS:** after moving the app to Applications, right-click it and choose **Open** the first time (or run `xattr -dr com.apple.quarantine "/Applications/Custom Deskflow.app"`).
+            - **macOS:** move the app to Applications and open it. macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**. Or run `xattr -dr com.apple.quarantine "/Applications/Custom Deskflow.app"` before opening it.
             - **Windows:** if SmartScreen appears, choose **More info**, then **Run anyway**.
 
             Run only one of Custom Deskflow and an official Deskflow at a time.
