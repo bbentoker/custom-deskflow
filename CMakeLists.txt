@@ -44,6 +44,8 @@ set(DESKFLOW_VERSION_MAJOR 1)
 set(DESKFLOW_VERSION_MINOR 27)
 set(DESKFLOW_VERSION_PATCH 0)
 set(DESKFLOW_VERSION_TWEAK 0)
+# Fork release label for the update check, empty when unknown (see VersionChecker)
+set(DESKFLOW_RELEASE_LABEL "")
 
 # Get the version from git if it's a git repository
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
@@ -78,6 +80,12 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
       set(DESKFLOW_VERSION_TWEAK "9999")
     endif()
     unset(GITREV)
+    execute_process(
+      COMMAND ${GIT_EXECUTABLE} describe --tags --match "v*-custom.*" --abbrev=0
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      OUTPUT_VARIABLE DESKFLOW_RELEASE_LABEL
+      ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
   endif()
 endif()
 
@@ -94,7 +102,7 @@ project(
   deskflow
   VERSION "${DESKFLOW_VERSION_MAJOR}.${DESKFLOW_VERSION_MINOR}.${DESKFLOW_VERSION_PATCH}.${DESKFLOW_VERSION_TWEAK}"
   DESCRIPTION "Keyboard and mouse sharing utility"
-  HOMEPAGE_URL "https://deskflow.org"
+  HOMEPAGE_URL "https://github.com/bbentoker/custom-deskflow"
   LANGUAGES C CXX
 )
 

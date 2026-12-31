@@ -9,13 +9,38 @@
 #include "common/Settings.h"
 #include "common/VersionInfo.h"
 
-#include <QLocale>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QProcess>
 #include <QRegularExpression>
-#include <climits>
+
+#include <array>
+#include <optional>
+
+namespace {
+using ReleaseNumbers = std::array<uint, 4>;
+
+std::optional<ReleaseNumbers> parseReleaseLabel(const QString &label)
+{
+  static const QRegularExpression re(
+      QRegularExpression::anchoredPattern(R"(v?(\d+)\.(\d+)\.(\d+)-custom\.(\d+))")
+  );
+  const auto match = re.match(label);
+  if (!match.hasMatch())
+    return std::nullopt;
+
+  ReleaseNumbers numbers;
+  for (int i = 0; i < static_cast<int>(numbers.size()); ++i) {
+    bool ok = false;
+    numbers[i] = match.captured(i + 1).toUInt(&ok);
+    if (!ok)
+      return std::nullopt;
+  }
+  return numbers;
+}
+} // namespace
 
 VersionChecker::VersionChecker(QObject *parent) : QObject(parent), m_network{new QNetworkAccessManager(this)}
 {
@@ -27,15 +52,15 @@ void VersionChecker::checkLatest() const
   const QString url = Settings::value(Settings::Gui::UpdateCheckUrl).toString();
   qDebug("checking for updates at: %s", qPrintable(url));
   auto request = QNetworkRequest(url);
-  auto userAgent = QString("%1 %2 on %3").arg(kAppName, kVersion, QSysInfo::prettyProductName());
+  auto userAgent = QString("%1 %2").arg(kAppName, kVersion);
   request.setHeader(QNetworkRequest::UserAgentHeader, userAgent);
-  request.setRawHeader("X-Deskflow-Version", kVersion);
-  request.setRawHeader("X-Deskflow-Language", qPrintable(QLocale::system().name()));
   m_network->get(request);
 }
 
 void VersionChecker::replyFinished(QNetworkReply *reply)
 {
+  reply->deleteLater();
+
   const auto httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
   if (reply->error() != QNetworkReply::NoError) {
     qWarning("version check server error: %s", qPrintable(reply->errorString()));
@@ -46,84 +71,35 @@ void VersionChecker::replyFinished(QNetworkReply *reply)
 
   qDebug("version check server success, http status: %d", httpStatus);
 
-  const auto newestVersion = QString(reply->readAll());
-  reply->deleteLater();
-  qDebug("version check response: %s", qPrintable(newestVersion));
+  const auto response = reply->readAll();
+  qDebug("version check response: %s", response.constData());
 
-  if (newestVersion.isEmpty()) {
-    qWarning() << "version check is response is empty";
-    return;
-  }
-
-  if (compareVersions(kVersion, newestVersion) > 0) {
+  auto latest = releaseLabelFromReply(response);
+  if (isNewerRelease(kReleaseLabel, latest)) {
     qWarning().noquote() //
-        << QStringLiteral("current version %1 out of date, update available: %2").arg(kVersion, newestVersion);
-    Q_EMIT updateFound(newestVersion);
-  } else {
-    qDebug().noquote() << QStringLiteral("current version %1 is upto date").arg(kVersion);
+        << QStringLiteral("current version %1 out of date, update available: %2").arg(kReleaseLabel, latest);
+    if (latest.startsWith('v'))
+      latest.remove(0, 1);
+    Q_EMIT updateFound(latest);
   }
 }
 
-int VersionChecker::getStageVersion(QString stage)
+QString VersionChecker::releaseLabelFromReply(const QByteArray &reply)
 {
-  const char *stableName = "stable";
-  const char *rcName = "rc";
-  const char *betaName = "beta";
-
-  // use max int for stable so it's always the highest value.
-  const int stableValue = INT_MAX;
-  const int rcValue = 2;
-  const int betaValue = 1;
-  const int otherValue = 0;
-
-  if (stage.isEmpty() || stage == stableName) {
-    return stableValue;
-  } else if (stage.startsWith(rcName, Qt::CaseInsensitive)) {
-    static QRegularExpression re("\\d*", QRegularExpression::CaseInsensitiveOption);
-    auto match = re.match(stage);
-    if (match.hasMatch()) {
-      // return the rc value plus the rc number (e.g. 2 + 1)
-      // this should be ok since stable is max int.
-      return rcValue + match.captured(1).toInt();
-    }
-  } else if (stage == betaName) {
-    return betaValue;
-  }
-
-  return otherValue;
+  const auto label = QJsonDocument::fromJson(reply).object().value("tag_name").toString();
+  if (label.isEmpty())
+    qWarning("version check response has no tag_name");
+  return label;
 }
 
-int VersionChecker::compareVersions(const QString &left, const QString &right)
+bool VersionChecker::isNewerRelease(const QString &current, const QString &latest)
 {
-  if (left.compare(right) == 0)
-    return 0; // versions are same.
-
-  QStringList leftParts = left.split("-");
-  QStringList rightParts = right.split("-");
-
-  QString leftNumber = leftParts.at(0);
-  QString rightNumber = rightParts.at(0);
-
-  QStringList leftNumberParts = leftNumber.split(".");
-  QStringList rightNumberParts = rightNumber.split(".");
-
-  auto leftStagePart = leftParts.size() > 1 ? leftParts.at(1) : "";
-  auto rightStagePart = rightParts.size() > 1 ? rightParts.at(1) : "";
-
-  const int leftMajor = leftNumberParts.at(0).toInt();
-  const int leftMinor = leftNumberParts.at(1).toInt();
-  const int leftPatch = leftNumberParts.at(2).toInt();
-  const int leftStage = getStageVersion(leftStagePart);
-
-  const int rightMajor = rightNumberParts.at(0).toInt();
-  const int rightMinor = rightNumberParts.at(1).toInt();
-  const int rightPatch = rightNumberParts.at(2).toInt();
-  const int rightStage = getStageVersion(rightStagePart);
-
-  const bool rightWins =
-      (rightMajor > leftMajor) || ((rightMajor >= leftMajor) && (rightMinor > leftMinor)) ||
-      ((rightMajor >= leftMajor) && (rightMinor >= leftMinor) && (rightPatch > leftPatch)) ||
-      ((rightMajor >= leftMajor) && (rightMinor >= leftMinor) && (rightPatch >= leftPatch) && (rightStage > leftStage));
-
-  return rightWins ? 1 : -1;
+  const auto currentNumbers = parseReleaseLabel(current);
+  const auto latestNumbers = parseReleaseLabel(latest);
+  if (!currentNumbers || !latestNumbers) {
+    qWarning().noquote() //
+        << QStringLiteral("can not compare release labels, current: '%1', latest: '%2'").arg(current, latest);
+    return false;
+  }
+  return *latestNumbers > *currentNumbers;
 }

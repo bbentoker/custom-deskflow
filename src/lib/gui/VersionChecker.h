@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QObject>
 #include <QString>
 
@@ -18,20 +19,24 @@ class VersionChecker : public QObject
 public:
   explicit VersionChecker(QObject *parent = nullptr);
   void checkLatest() const;
+
+  /**
+   * \brief Reads the release label from a GitHub "latest release" JSON reply
+   * \return The value of "tag_name", or an empty string if there is none
+   */
+  static QString releaseLabelFromReply(const QByteArray &reply);
+
+  /**
+   * \brief Compares two release labels of the form v?MAJOR.MINOR.PATCH-custom.N
+   * \return True only if both labels are valid and latest is greater than current
+   */
+  static bool isNewerRelease(const QString &current, const QString &latest);
+
 public Q_SLOTS:
   void replyFinished(QNetworkReply *reply);
 Q_SIGNALS:
   void updateFound(const QString &version);
 
 private:
-  static int compareVersions(const QString &left, const QString &right);
-
-  /**
-   * \brief Converts a string stage to a integer value
-   * \param stage The string containing the stage version
-   * \return An integer representation of the stage, the higher the number the
-   * more recent the version
-   */
-  static int getStageVersion(QString stage);
   QNetworkAccessManager *m_network = nullptr;
 };
